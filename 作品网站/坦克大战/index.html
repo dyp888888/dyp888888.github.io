@@ -1,0 +1,1527 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>钢铁风暴：异能坦克大战</title>
+<style>
+/* ===================== 全局与霓虹科幻风格 ===================== */
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+:root{
+  --neon-cyan:#39e6ff; --neon-mag:#ff3df0; --neon-yellow:#ffe14d;
+  --neon-green:#5dff8f; --neon-red:#ff4d5e; --neon-pur:#b06bff;
+  --bg0:#05060f; --bg1:#0b1030; --panel:rgba(10,16,46,.86); --line:rgba(57,230,255,.35);
+}
+html,body{ width:100%; height:100%; overflow:hidden; background:var(--bg0);
+  font-family:"Segoe UI",system-ui,"Microsoft YaHei",sans-serif; color:#dff6ff; user-select:none; }
+#game{ position:fixed; inset:0; width:100%; height:100%; display:block; z-index:0; background:
+  radial-gradient(circle at 50% 30%, #0c1440 0%, #05060f 70%); touch-action:none; }
+
+/* 动态霓虹背景（菜单/结算等界面） */
+#bgfx{ position:fixed; inset:0; z-index:1; overflow:hidden; pointer-events:none;
+  background:linear-gradient(160deg,#05060f 0%, #0b1030 55%, #0a0a22 100%); }
+#bgfx::before{ content:''; position:absolute; inset:-60%;
+  background-image:linear-gradient(rgba(57,230,255,.10) 1px,transparent 1px),linear-gradient(90deg,rgba(57,230,255,.10) 1px,transparent 1px);
+  background-size:44px 44px; opacity:.5; animation:gridmove 14s linear infinite; }
+#bgfx::after{ content:''; position:absolute; inset:0;
+  background:radial-gradient(circle at 50% 42%, rgba(57,230,255,.12), transparent 55%); }
+@keyframes gridmove{ from{transform:translate(0,0);} to{transform:translate(44px,44px);} }
+.orb{ position:absolute; border-radius:50%; filter:blur(46px); opacity:.55; mix-blend-mode:screen; animation:floaty 11s ease-in-out infinite; }
+@keyframes floaty{ 0%,100%{transform:translate(0,0) scale(1);} 50%{transform:translate(34px,-42px) scale(1.15);} }
+
+/* 覆盖层（菜单）通用 */
+.overlay{ position:fixed; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center;
+  z-index:20; padding:18px; overflow:auto;
+  background:linear-gradient(160deg, rgba(5,6,15,.92), rgba(11,16,48,.92)); }
+.overlay.show{ display:flex; animation:fade .25s ease; }
+@keyframes fade{ from{opacity:0; transform:scale(.98);} to{opacity:1; transform:scale(1);} }
+
+.title{ font-size:clamp(26px,6vw,54px); font-weight:800; letter-spacing:3px; text-align:center;
+  background:linear-gradient(90deg,var(--neon-cyan),var(--neon-mag)); -webkit-background-clip:text; background-clip:text; color:transparent;
+  text-shadow:0 0 24px rgba(57,230,255,.35); margin-bottom:6px; animation:titleglow 3s ease-in-out infinite; }
+@keyframes titleglow{ 0%,100%{filter:drop-shadow(0 0 14px rgba(57,230,255,.35));} 50%{filter:drop-shadow(0 0 26px rgba(255,61,240,.55));} }
+.subtitle{ color:#8fb6d8; letter-spacing:6px; font-size:clamp(11px,2.6vw,16px); margin-bottom:22px; }
+.panel{ background:var(--panel); border:1px solid var(--line); border-radius:16px;
+  box-shadow:0 0 30px rgba(57,230,255,.18), inset 0 0 30px rgba(57,230,255,.05);
+  padding:18px; max-width:920px; width:100%; }
+.row{ display:flex; flex-wrap:wrap; gap:12px; justify-content:center; }
+.btn{ cursor:pointer; border:1px solid var(--line); background:rgba(57,230,255,.08); color:#dff6ff;
+  padding:12px 20px; border-radius:12px; font-size:clamp(13px,2.6vw,16px); font-weight:600; letter-spacing:1px;
+  transition:.15s; text-shadow:0 0 8px rgba(57,230,255,.4); }
+.btn:hover{ background:rgba(57,230,255,.2); box-shadow:0 0 18px rgba(57,230,255,.5); transform:translateY(-2px); }
+.btn.primary{ background:linear-gradient(90deg,rgba(57,230,255,.25),rgba(255,61,240,.25)); border-color:var(--neon-mag); }
+.btn.small{ padding:8px 14px; font-size:13px; }
+.btn.ghost{ background:transparent; }
+.btn.danger{ border-color:var(--neon-red); color:#ffd0d4; }
+.muted{ color:#8fb6d8; font-size:13px; }
+
+/* 坦克选择卡片 */
+.cards{ display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:12px; width:100%; }
+.card{ border:1px solid var(--line); border-radius:14px; padding:12px; cursor:pointer;
+  background:rgba(8,12,36,.6); transition:.15s; position:relative; overflow:hidden; }
+.card:hover{ box-shadow:0 0 18px rgba(57,230,255,.4); transform:translateY(-2px); }
+.card.sel{ border-color:var(--neon-mag); box-shadow:0 0 22px rgba(255,61,240,.5); }
+.card .nm{ font-weight:700; font-size:15px; margin-bottom:2px; }
+.card .rl{ font-size:11px; color:#8fb6d8; margin-bottom:8px; }
+.card .ds{ font-size:11px; color:#b9d6ee; line-height:1.4; min-height:46px; }
+.card canvas{ width:100%; height:78px; display:block; }
+.tag{ display:inline-block; font-size:10px; padding:1px 6px; border-radius:6px; margin:2px 2px 0 0; border:1px solid var(--line); color:#bfe; }
+
+/* 关卡网格 */
+.chapter{ margin-bottom:14px; }
+.chapter h3{ color:var(--neon-cyan); letter-spacing:2px; margin-bottom:8px; font-size:15px; }
+.lvgrid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(64px,1fr)); gap:10px; }
+.lv{ aspect-ratio:1; border:1px solid var(--line); border-radius:12px; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; cursor:pointer; background:rgba(8,12,36,.6); font-weight:700; transition:.15s; position:relative; }
+.lv:hover{ box-shadow:0 0 14px rgba(57,230,255,.4); }
+.lv.lock{ opacity:.4; cursor:not-allowed; }
+.lv .st{ font-size:11px; color:var(--neon-yellow); letter-spacing:1px; }
+.lv.boss{ border-color:var(--neon-red); background:rgba(60,10,20,.5); }
+
+/* 设置 */
+.setline{ display:flex; align-items:center; justify-content:space-between; padding:10px 4px; border-bottom:1px solid rgba(57,230,255,.12); }
+.setline label{ font-size:14px; }
+input[type=range]{ width:160px; }
+.seg{ display:flex; gap:6px; }
+.seg .btn{ padding:6px 12px; font-size:12px; }
+
+/* 触控控制 */
+#touch{ position:fixed; inset:0; z-index:15; display:none; pointer-events:none; }
+#touch.on{ display:block; }
+#joy{ position:absolute; left:18px; bottom:18px; width:130px; height:130px; border-radius:50%;
+  border:2px solid rgba(57,230,255,.4); background:rgba(8,12,36,.35); pointer-events:auto; touch-action:none; }
+#joyKnob{ position:absolute; left:50%; top:50%; width:54px; height:54px; margin:-27px 0 0 -27px; border-radius:50%;
+  background:radial-gradient(circle,#7ff0ff,#1c8fbf); box-shadow:0 0 18px rgba(57,230,255,.7); }
+.tbtn{ position:absolute; border-radius:50%; pointer-events:auto; touch-action:none; display:flex; align-items:center; justify-content:center;
+  font-weight:800; color:#04121a; font-size:14px; }
+#bShoot{ right:26px; bottom:30px; width:84px; height:84px; background:radial-gradient(circle,#ff6b6b,#b21f2f); box-shadow:0 0 18px rgba(255,77,94,.6); }
+#bSkill{ right:124px; bottom:64px; width:72px; height:72px; background:radial-gradient(circle,#ffe14d,#bf9b13); box-shadow:0 0 18px rgba(255,225,77,.6); }
+
+/* 顶部提示条 */
+#toast{ position:fixed; top:14px; left:50%; transform:translateX(-50%); z-index:30; display:flex; flex-direction:column; gap:6px; align-items:center; pointer-events:none; }
+.toastmsg{ background:rgba(8,12,36,.85); border:1px solid var(--line); border-radius:10px; padding:6px 14px; font-size:13px;
+  box-shadow:0 0 16px rgba(57,230,255,.3); animation:toastin .3s ease; }
+@keyframes toastin{ from{opacity:0; transform:translateY(-8px);} to{opacity:1; transform:translateY(0);} }
+
+.help{ font-size:13px; line-height:1.7; color:#cfe8ff; }
+.help b{ color:var(--neon-cyan); }
+.kbd{ display:inline-block; border:1px solid var(--line); border-radius:6px; padding:1px 7px; font-size:12px; background:rgba(57,230,255,.08); }
+.hint{ position:fixed; bottom:10px; left:50%; transform:translateX(-50%); color:#6f93b4; font-size:11px; z-index:14; text-align:center; }
+</style>
+</head>
+<body>
+<script>
+/* 全局错误可视化（升级版）：任何脚本错误会在页面顶部显示红条，含堆栈信息；正常时零感知 */
+(function(){
+  function show(msg){
+    try{
+      var el=document.createElement("div");
+      el.style.cssText="position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#e33;color:#fff;font:bold 13px/1.8 Consolas,monospace;padding:4px 12px;white-space:pre-wrap;word-break:break-all;box-shadow:0 2px 8px rgba(0,0,0,.4)";
+      el.textContent=msg;
+      document.body.appendChild(el);
+    }catch(e){}
+  }
+  window.__gameErr=[];
+  window.addEventListener("error",function(e){
+    var src=""; try{ src=(e.filename||"").split("/").pop(); }catch(e){}
+    var m="⚠ 游戏错误: "+(e.message||"unknown");
+    if(src && src!=="") m+=" [文件:"+src+"]";
+    m+=" @"+(e.lineno||0)+":"+(e.colno||0);
+    var st=""; try{ st=(e.error&&e.error.stack||"").split("\n").slice(0,3).join("\n"); }catch(e){}
+    if(st) m+="\n"+st;
+    window.__gameErr.push(m);
+    show(m);
+  },true);
+  window.addEventListener("unhandledrejection",function(e){ var m="⚠ 异步错误: "+(e.reason||"unknown"); window.__gameErr.push(m); show(m); });
+})();
+</script>
+
+<script>
+/* 兼容性 Polyfill：旧版 Edge（EdgeHTML 2015-2017）也能运行（纯 ES5 书写） */
+(function(){
+  if(!Object.assign){ Object.assign=function(t){ for(var i=1;i<arguments.length;i++){ var src=arguments[i]; if(!src) continue; for(var k in src) if(Object.prototype.hasOwnProperty.call(src,k)) t[k]=src[k]; } return t; }; }
+  if(!Object.values){ Object.values=function(o){ var a=[]; for(var k in o) if(Object.prototype.hasOwnProperty.call(o,k)) a.push(o[k]); return a; }; }
+  if(!Object.entries){ Object.entries=function(o){ var a=[]; for(var k in o) if(Object.prototype.hasOwnProperty.call(o,k)) a.push([k,o[k]]); return a; }; }
+  if(!Array.from){ Array.from=function(x){ return Array.prototype.slice.call(x); }; }
+  if(!Array.prototype.includes){ Array.prototype.includes=function(v){ return this.indexOf(v)>-1; }; }
+  if(!Array.prototype.find){ Array.prototype.find=function(f){ for(var i=0;i<this.length;i++){ if(f(this[i],i,this)) return this[i]; } }; }
+  if(!Array.prototype.findIndex){ Array.prototype.findIndex=function(f){ for(var i=0;i<this.length;i++){ if(f(this[i],i,this)) return i; } return -1; }; }
+  if(!String.prototype.includes){ String.prototype.includes=function(v){ return this.indexOf(v)>-1; }; }
+  if(!String.prototype.startsWith){ String.prototype.startsWith=function(v){ return this.indexOf(v)===0; }; }
+  if(!String.prototype.endsWith){ String.prototype.endsWith=function(v){ var i=this.length-v.length; return i>=0&&this.indexOf(v,i)===i; }; }
+  if(!String.prototype.repeat){ String.prototype.repeat=function(n){ var s=""; for(var i=0;i<n;i++) s+=this; return s; }; }
+  if(!String.prototype.padStart){ String.prototype.padStart=function(n,p){ p=p||" "; var s=String(this); while(s.length<n) s=p+s; return s; }; }
+  if(!String.prototype.trim){ String.prototype.trim=function(){ return this.replace(/^\s+|\s+$/g,""); }; }
+  if(!Math.trunc){ Math.trunc=function(x){ return x<0?Math.ceil(x):Math.floor(x); }; }
+  if(!Math.sign){ Math.sign=function(x){ return x>0?1:x<0?-1:x; }; }
+  if(!Math.hypot){ Math.hypot=function(){ var t=0; for(var i=0;i<arguments.length;i++) t+=arguments[i]*arguments[i]; return Math.sqrt(t); }; }
+  if(!Number.isFinite){ Number.isFinite=function(x){ return typeof x==="number"&&isFinite(x); }; }
+  if(!Number.isInteger){ Number.isInteger=function(x){ return typeof x==="number"&&isFinite(x)&&Math.floor(x)===x; }; }
+})();
+</script>
+
+
+<canvas id="game" width="748" height="484"></canvas>
+
+<!-- ===================== 动态背景（菜单/结算） ===================== -->
+<div id="bgfx" style="display: none;">
+  <div class="orb" style="width:340px;height:340px;left:-70px;top:8%;background:#1bb6ff;"></div>
+  <div class="orb" style="width:300px;height:300px;right:-50px;bottom:6%;background:#ff3df0;animation-delay:-4s;"></div>
+  <div class="orb" style="width:240px;height:240px;left:54%;top:-60px;background:#5dff8f;animation-delay:-7s;"></div>
+  <div class="orb" style="width:200px;height:200px;right:18%;top:14%;background:#ffe14d;animation-delay:-9s;"></div>
+</div>
+
+<!-- ===================== 主菜单 ===================== -->
+<div id="ovMain" class="overlay">
+  <div class="title">钢铁风暴</div>
+  <div class="subtitle">异 能 坦 克 大 战</div>
+  <div class="panel">
+    <div class="row">
+      <button class="btn primary" data-act="versus">多人对战（同屏）</button>
+      <button class="btn" data-act="ai">人机对战</button>
+      <button class="btn" data-act="campaign">闯关模式</button>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn ghost small" data-act="help">操作说明</button>
+      <button class="btn ghost small" data-act="settings">设置</button>
+      <button class="btn ghost small" data-act="reset">重置存档</button>
+    </div>
+    <div class="muted" style="margin-top:14px;text-align:center" id="saveInfo">已解锁关卡：1 / 24 ｜ 累计星数：0 ★ ｜ 上次坦克：飞刃近卫</div>
+    <div style="margin-top:10px;text-align:center;font-size:13px;color:#39e6ff;letter-spacing:2px;opacity:0.8;text-shadow:0 0 6px rgba(57,230,255,.4)">dingyinpeng · 原创</div>
+  </div>
+</div>
+
+<!-- ===================== 模式选择（多人/人机共用配置） ===================== -->
+<div id="ovMode" class="overlay">
+  <div class="title" id="modeTitle">多人对战（同屏）</div>
+  <div class="panel">
+    <div class="setline"><label>对战类型</label>
+      <div class="seg" id="segType">
+        <button class="btn small sel" data-type="ffa">混战（最后存活）</button>
+        <button class="btn small" data-type="team">团队战</button>
+      </div>
+    </div>
+    <div class="setline"><label>玩家人数（含AI）</label>
+      <div class="seg" id="segCount"><button class="btn small" data-n="2">2人</button><button class="btn small" data-n="3">3人</button><button class="btn small sel" data-n="4">4人</button></div>
+    </div>
+    <div class="setline"><label>地图主题</label>
+      <div class="seg" id="segMap"><button class="btn small sel">钢铁基地</button><button class="btn small">沙漠废墟</button><button class="btn small">雪地要塞</button><button class="btn small">霓虹都市</button></div>
+    </div>
+    <div class="setline" id="aiLine"><label>AI 难度</label>
+      <div class="seg" id="segDiff">
+        <button class="btn small" data-diff="easy">简单</button>
+        <button class="btn small sel" data-diff="normal">普通</button>
+        <button class="btn small" data-diff="hard">困难</button>
+      </div>
+    </div>
+    <div class="row" style="margin-top:16px">
+      <button class="btn primary" data-act="startVersus">开始战斗</button>
+      <button class="btn ghost" data-act="back">返回</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== 坦克选择 ===================== -->
+<div id="ovTank" class="overlay">
+  <div class="title">选择你的坦克</div>
+  <div class="subtitle" id="tankHint">为每个参战位选择坦克（默认本地玩家；人机模式仅玩家1为人类）</div>
+  <div class="panel">
+    <div id="tankList" class="cards"><div class="card" data-slot="0"><div class="nm">玩家1（你）</div><div class="rl">队伍：蓝队</div><canvas width="140" height="78"></canvas><div class="ds">常驻2把旋转飞刃；技能召唤6把高速飞刃持续6秒造成持续伤害。</div><div><span class="tag">近战型</span></div></div><div class="card" data-slot="1"><div class="nm">玩家2（你）</div><div class="rl">队伍：红队</div><canvas width="140" height="78"></canvas><div class="ds">血量+50%速度-20%；技能释放冲击波击退敌人并获2秒无敌护盾。</div><div><span class="tag">坦克型</span></div></div><div class="card" data-slot="2"><div class="nm">玩家3（你）</div><div class="rl">队伍：绿队</div><canvas width="140" height="78"></canvas><div class="ds">血量-20%速度+15%；技能隐身4秒移速+30%且下次攻击翻倍。</div><div><span class="tag">刺客型</span></div></div><div class="card" data-slot="3"><div class="nm">玩家4（你）</div><div class="rl">队伍：黄队</div><canvas width="140" height="78"></canvas><div class="ds">技能扇形发射5枚火焰弹造成3秒燃烧；普攻20%概率点燃。</div><div><span class="tag">爆发型</span></div></div></div>
+    <div class="row" style="margin-top:16px">
+      <button class="btn primary" data-act="confirmTanks">确认</button>
+      <button class="btn ghost" data-act="backTank">返回</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== 关卡选择 ===================== -->
+<div id="ovLevel" class="overlay">
+  <div class="title">闯关模式</div>
+  <div class="subtitle">章节 · 星级评价</div>
+  <div class="panel" id="levelPanel"></div>
+  <div class="row" style="margin-top:14px">
+    <button class="btn ghost" data-act="backLevel">返回</button>
+  </div>
+</div>
+
+<!-- ===================== 设置 ===================== -->
+<div id="ovSet" class="overlay">
+  <div class="title">设置</div>
+  <div class="panel">
+    <div class="setline"><label>音效音量</label><input type="range" id="setVol" min="0" max="100" value="70"></div>
+    <div class="setline"><label>音乐氛围</label><input type="range" id="setMusic" min="0" max="100" value="40"></div>
+    <div class="setline"><label>画面震动</label>
+      <div class="seg" id="segShake"><button class="btn small sel" data-v="1">开</button><button class="btn small" data-v="0">关</button></div>
+    </div>
+    <div class="setline"><label>粒子密度</label>
+      <div class="seg" id="segPart"><button class="btn small sel" data-v="1">高</button><button class="btn small" data-v="0">低</button></div>
+    </div>
+    <div class="row" style="margin-top:16px">
+      <button class="btn primary" data-act="saveSet">保存</button>
+      <button class="btn ghost" data-act="backSet">返回</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== 暂停 ===================== -->
+<div id="ovPause" class="overlay">
+  <div class="title">已暂停</div>
+  <div class="panel">
+    <div class="row">
+      <button class="btn primary" data-act="resume">继续</button>
+      <button class="btn" data-act="restart">重新开始</button>
+      <button class="btn danger" data-act="quit">返回菜单</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== 结算 ===================== -->
+<div id="ovResult" class="overlay">
+  <div class="title" id="resTitle">胜利</div>
+  <div class="panel" id="resPanel"></div>
+  <div class="row" style="margin-top:14px">
+    <button class="btn primary" id="resNext" data-act="next">下一关</button>
+    <button class="btn" data-act="restart">再来一次</button>
+    <button class="btn ghost" data-act="quit">返回菜单</button>
+  </div>
+</div>
+
+<!-- ===================== 操作说明 ===================== -->
+<div id="ovHelp" class="overlay">
+  <div class="title">操作说明</div>
+  <div class="panel help">
+    <p><b>移动：</b><span class="kbd">W A S D</span> 或 <span class="kbd">方向键</span>；手机用左下虚拟摇杆。</p>
+    <p><b>瞄准 / 射击：</b>鼠标移动瞄准，<span class="kbd">左键</span> / <span class="kbd">空格</span> / <span class="kbd">J</span> 射击；手机用右下红色按钮。</p>
+    <p><b>技能：</b><span class="kbd">Shift</span> / <span class="kbd">右键</span> / <span class="kbd">K</span> 释放主动技能；手机用黄色按钮。</p>
+    <p><b>多人对战按键分配：</b>玩家1=WASD+空格/J；玩家2=方向键+小键盘0/Enter；玩家3=IJKL+U/O；玩家4=TFGH+Y/H。每个玩家也可由AI接管。</p>
+    <p><b>暂停：</b><span class="kbd">Esc</span> 或 <span class="kbd">P</span>。</p>
+    <p><b>目标：</b>混战消灭所有敌人、团队战击败对方阵营、闯关消灭全部敌人/保护基地/限时生存。拾取地图上的发光道具可获得临时增益。</p>
+    <p class="muted" style="margin-top:8px">建议横屏游玩，竖屏也可正常操作。游戏开始前可在此查看说明。</p>
+  </div>
+  <div class="row" style="margin-top:14px"><button class="btn primary" data-act="backHelp">知道了</button></div>
+</div>
+
+<div id="toast"></div>
+<div class="hint" id="hintBar">WASD移动 · 鼠标瞄准 · 左键/J射击 · Shift/K技能 · Esc暂停</div>
+
+<!-- ===================== 触控层 ===================== -->
+<div id="touch">
+  <div id="joy"><div id="joyKnob"></div></div>
+  <div id="bShoot" class="tbtn">射击</div>
+  <div id="bSkill" class="tbtn">技能</div>
+</div>
+<script>
+
+
+"use strict";
+/* =========================================================================
+   钢铁风暴：异能坦克大战  —— 单文件 HTML5 游戏
+   说明：所有图像/音频均运行时生成，无外部依赖。
+   ========================================================================= */
+
+/* ----------------------- 基础工具 ----------------------- */
+const TILE = 40;                 // 地图格子像素
+const cv = document.getElementById('game');
+const ctx = cv.getContext('2d');
+let DPR = Math.min(window.devicePixelRatio||1, 2);
+let VW = 0, VH = 0;             // 视口（CSS 像素）
+function resize(){
+  VW = window.innerWidth; VH = window.innerHeight;
+  cv.width = VW*DPR; cv.height = VH*DPR;
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+function onResize(){ resize(); if(G.map && G.map.cols) computeCam(); }
+window.addEventListener('resize', onResize); resize();
+
+const rand = (a,b)=> a + Math.random()*(b-a);
+const randi = (a,b)=> Math.floor(rand(a,b+1));
+const clamp = (v,a,b)=> v<a?a:(v>b?b:v);
+const dist = (ax,ay,bx,by)=> Math.hypot(ax-bx, ay-by);
+const lerp = (a,b,t)=> a+(b-a)*t;
+const TAU = Math.PI*2;
+// 简易种子随机（用于闯关地图可复现）
+function mulberry32(seed){ return function(){ let t=seed+=0x6D2B79F5; t=Math.imul(t^t>>>15,t|1); t^=t+Math.imul(t^t>>>7,t|61); return ((t^t>>>14)>>>0)/4294967296; }; }
+
+/* ----------------------- 音效（Web Audio 合成） ----------------------- */
+const Audio2 = (()=>{
+  let ac=null, master=null, musicGain=null;
+  let vol=0.7, musicVol=0.4;
+  // 音符频率（A小调），用于程序化 BGM
+  const N={ A1:55, C2:65.41, D2:73.42, E2:82.41, F2:87.31, G2:98, A2:110, B2:123.47,
+    C3:130.81, D3:146.83, E3:164.81, F3:174.61, G3:196, A3:220, B3:246.94,
+    C4:261.63, D4:293.66, E4:329.63, F4:349.23, G4:392, A4:440, B4:493.88,
+    C5:523.25, D5:587.33, E5:659.25, G5:783.99 };
+  function ensure(){
+    if(ac) return;
+    try{ ac = new (window.AudioContext||window.webkitAudioContext)(); }
+    catch(e){ ac=null; return; }
+    try{
+      master = ac.createGain(); master.gain.value = vol; master.connect(ac.destination);
+      musicGain = ac.createGain(); musicGain.gain.value = musicVol*0.5; musicGain.connect(ac.destination);
+    }catch(e){ try{ ac.close(); }catch(e){} ac=null; }
+  }
+  function setVol(v){ vol=v; if(master) master.gain.value=v; }
+  function setMusic(v){ musicVol=v; if(musicGain) musicGain.gain.value=v*0.5; if(v<=0) stopBGM(); }
+  function tone(freq,dur,type,vol2,slideTo){
+    if(!ac) return;
+    try{
+      const o=ac.createOscillator(), g=ac.createGain();
+      o.type=type||'square'; o.frequency.value=freq;
+      if(slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20,slideTo), ac.currentTime+dur);
+      g.gain.value=0.0001; g.gain.exponentialRampToValueAtTime(vol2||0.3, ac.currentTime+0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime+dur);
+      o.connect(g); g.connect(master); o.start(); o.stop(ac.currentTime+dur+0.02);
+    }catch(e){}
+  }
+  function noise(dur,vol2,filterFreq){
+    if(!ac) return;
+    try{
+      const n=Math.floor(ac.sampleRate*dur), buf=ac.createBuffer(1,n,ac.sampleRate), d=buf.getChannelData(0);
+      for(let i=0;i<n;i++) d[i]=(Math.random()*2-1)*(1-i/n);
+      const s=ac.createBufferSource(); s.buffer=buf;
+      const f=ac.createBiquadFilter(); f.type='lowpass'; f.frequency.value=filterFreq||1200;
+      const g=ac.createGain(); g.gain.value=vol2||0.3;
+      s.connect(f); f.connect(g); g.connect(master); s.start();
+    }catch(e){}
+  }
+  const sfx = {
+    shoot(){ ensure(); tone(660,0.08,'square',0.18,220); },
+    explode(){ ensure(); noise(0.4,0.5,800); tone(120,0.4,'sawtooth',0.25,40); },
+    skill(){ ensure(); tone(300,0.3,'sine',0.3,900); tone(900,0.2,'triangle',0.15,300); },
+    pickup(){ ensure(); tone(880,0.1,'sine',0.25); tone(1320,0.12,'sine',0.2); },
+    hit(){ ensure(); tone(200,0.06,'square',0.2,120); },
+    win(){ ensure(); [523,659,784,1046].forEach((f,i)=> setTimeout(()=>tone(f,0.3,'triangle',0.3),i*120)); },
+    lose(){ ensure(); [440,330,247,196].forEach((f,i)=> setTimeout(()=>tone(f,0.35,'sawtooth',0.25),i*150)); },
+    ui(){ ensure(); tone(520,0.05,'square',0.12); }
+  };
+  /* ---------- 程序化 BGM（Web Audio 合成，无外部文件） ---------- */
+  const TRACKS = {
+    // 菜单：舒缓氛围
+    menu:  { bpm:82,  steps:16,
+      bass:[N.A2,0,0,0, N.F2,0,0,0, N.C3,0,0,0, N.G2,0,0,0],
+      lead:[N.A3,0,N.C4,0, N.E4,0,N.C4,0, N.F3,0,N.A3,0, N.C4,0,N.A3,0],
+      kick:[0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0],
+      hat: [0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0] },
+    // 战斗：明快动感
+    battle:{ bpm:128, steps:16,
+      bass:[N.A2,0,0,0, N.A2,0,0,0, N.F2,0,0,0, N.G2,0,0,0],
+      lead:[N.A3,N.C4,N.E4,N.A4, N.G3,N.B3,N.D4,N.G4, N.F3,N.A3,N.C4,N.F4, N.E3,N.G3,N.B3,N.E4],
+      kick:[1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0],
+      hat: [0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0] },
+    // BOSS：紧张激烈
+    boss:  { bpm:150, steps:16,
+      bass:[N.A1,0,N.A1,0, N.E2,0,N.E2,0, N.A1,0,N.A1,0, N.F2,0,N.G2,0],
+      lead:[N.A4,0,N.E4,0, N.A4,0,N.E5,0, N.F4,0,N.C5,0, N.G4,0,N.D5,0],
+      kick:[1,0,0,1, 1,0,0,0, 1,0,0,1, 1,0,1,0],
+      hat: [0,1,1,0, 0,1,1,0, 0,1,1,0, 0,1,1,1] }
+  };
+  let bgmTrack=null, bgmStep=0, bgmNext=0, bgmTimer=null;
+  function bgmNote(freq,time,dur,type,v){
+    if(!freq) return;
+    try{
+      const o=ac.createOscillator(), g=ac.createGain();
+      o.type=type; o.frequency.value=freq;
+      g.gain.setValueAtTime(0.0001,time);
+      g.gain.exponentialRampToValueAtTime(v,time+0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001,time+dur);
+      o.connect(g); g.connect(musicGain); o.start(time); o.stop(time+dur+0.05);
+    }catch(e){}
+  }
+  function bgmDrum(kind,time){
+    try{
+      if(kind==='kick'){ const o=ac.createOscillator(), g=ac.createGain(); o.type='sine';
+        o.frequency.setValueAtTime(150,time); o.frequency.exponentialRampToValueAtTime(45,time+0.12);
+        g.gain.setValueAtTime(0.5,time); g.gain.exponentialRampToValueAtTime(0.001,time+0.18);
+        o.connect(g); g.connect(musicGain); o.start(time); o.stop(time+0.2); }
+      else { const n=Math.floor(ac.sampleRate*0.05), buf=ac.createBuffer(1,n,ac.sampleRate), d=buf.getChannelData(0);
+        for(let i=0;i<n;i++) d[i]=(Math.random()*2-1)*(1-i/n);
+        const s=ac.createBufferSource(); s.buffer=buf; const f=ac.createBiquadFilter(); f.type='highpass'; f.frequency.value=7000;
+        const g=ac.createGain(); g.gain.value=0.16; s.connect(f); f.connect(g); g.connect(musicGain); s.start(time); }
+    }catch(e){}
+  }
+  function bgmSched(){
+    if(!bgmTrack||!ac) return;
+    try{
+      const tk=TRACKS[bgmTrack], stepDur=60/tk.bpm/4;
+      while(bgmNext < ac.currentTime+0.25){
+        const i=bgmStep%tk.steps;
+        if(tk.bass[i]) bgmNote(tk.bass[i], bgmNext, stepDur*2, 'sawtooth', 0.14);
+        if(tk.lead[i]) bgmNote(tk.lead[i], bgmNext, stepDur*1.4, 'triangle', 0.09);
+        if(tk.kick && tk.kick[i]) bgmDrum('kick', bgmNext);
+        if(tk.hat && tk.hat[i]) bgmDrum('hat', bgmNext);
+        bgmStep++; bgmNext+=stepDur;
+      }
+    }catch(e){}
+    bgmTimer=setTimeout(bgmSched,50);
+  }
+  function playBGM(track){
+    try{
+      if(!track) return; ensure(); if(!ac) return;
+      if(bgmTrack!==track){ bgmTrack=track; bgmStep=0; bgmNext=ac.currentTime+0.08; }
+      if(!bgmTimer) bgmSched();
+    }catch(e){}
+  }
+  function stopBGM(){ if(bgmTimer){ clearTimeout(bgmTimer); bgmTimer=null; } bgmTrack=null; }
+  return { ensure, setVol, setMusic, sfx, playBGM, stopBGM };
+})();
+
+/* ----------------------- 坦克类型定义（7种） ----------------------- */
+// team 颜色在战斗中按阵营覆盖；此处为默认主色
+const TANK_TYPES = {
+  blade:    { name:'飞刃近卫', role:'近战型', color:'#39e6ff', accent:'#bff4ff', barrel:16, body:16, hp:100, speed:128, dmg:11, rof:0.30, range:320, skill:'旋刃风暴', skillCd:10, skillColor:'#9be8ff',
+              desc:'常驻2把旋转飞刃；技能召唤6把高速飞刃持续6秒造成持续伤害。' },
+  fortress: { name:'重装堡垒', role:'坦克型', color:'#8a93b5', accent:'#dfe6ff', barrel:22, body:20, hp:150, speed:96, dmg:13, rof:0.42, range:300, skill:'震荡壁垒', skillCd:12, skillColor:'#cfe0ff',
+              desc:'血量+50%速度-20%；技能释放冲击波击退敌人并获2秒无敌护盾。' },
+  ghost:    { name:'幽灵刺客', role:'刺客型', color:'#b06bff', accent:'#e9d4ff', barrel:18, body:14, hp:80, speed:148, dmg:12, rof:0.28, range:320, skill:'幽灵潜行', skillCd:9, skillColor:'#d9b6ff',
+              desc:'血量-20%速度+15%；技能隐身4秒移速+30%且下次攻击翻倍。' },
+  flame:    { name:'烈焰风暴', role:'爆发型', color:'#ff7a33', accent:'#ffd9b0', barrel:20, body:16, hp:105, speed:122, dmg:12, rof:0.34, range:300, skill:'烈焰弹幕', skillCd:11, skillColor:'#ff9a4d',
+              desc:'技能扇形发射5枚火焰弹造成3秒燃烧；普攻20%概率点燃。' },
+  frost:    { name:'冰霜行者', role:'控制型', color:'#4dd6ff', accent:'#d2f6ff', barrel:18, body:16, hp:105, speed:122, dmg:10, rof:0.32, range:300, skill:'极寒领域', skillCd:13, skillColor:'#aef0ff',
+              desc:'技能生成冰霜光环减速敌人50%持续5秒；普攻30%概率减速。' },
+  thunder:  { name:'雷电狙击', role:'远程型', color:'#ffe14d', accent:'#fff6c4', barrel:26, body:15, hp:95, speed:118, dmg:14, rof:0.40, range:400, skill:'雷霆锁定', skillCd:14, skillColor:'#fff07a',
+              desc:'射程+25%射速-20%；技能闪电链弹射最多3个目标造成高伤。' },
+  engineer: { name:'工程支援', role:'辅助型', color:'#5dff8f', accent:'#d2ffe2', barrel:17, body:16, hp:105, speed:120, dmg:10, rof:0.33, range:300, skill:'部署炮台', skillCd:15, skillColor:'#9bffc0',
+              desc:'技能放置自动炮台持续8秒；被动每10秒回复5%血量。' }
+};
+const TANK_KEYS = Object.keys(TANK_TYPES);
+
+// 阵营配色
+const TEAM_COLORS = ['#39e6ff','#ff4d5e','#5dff8f','#ffe14d'];
+const TEAM_NAMES  = ['蓝队','红队','绿队','黄队'];
+
+/* ----------------------- 道具定义（8种） ----------------------- */
+const ITEM_TYPES = {
+  shield: { name:'护盾', color:'#39e6ff', icon:'⛨', dur:5,  desc:'获得吸收伤害的护盾' },
+  atk:    { name:'攻击强化', color:'#ff7a33', icon:'⚔', dur:8,  desc:'子弹伤害+50%' },
+  shrink: { name:'体型缩小', color:'#b06bff', icon:'◦', dur:6,  desc:'体积-30%受击更小' },
+  stealth:{ name:'隐身', color:'#c9a6ff', icon:'👁', dur:5,  desc:'隐身5秒' },
+  speed:  { name:'加速', color:'#5dff8f', icon:'»', dur:6,  desc:'移动速度+40%' },
+  heal:   { name:'回血', color:'#ff6b8f', icon:'✚', dur:0,  desc:'立即回复30%最大血量' },
+  pierce: { name:'穿透弹', color:'#ffe14d', icon:'➤', dur:6,  desc:'子弹可穿透敌人/砖墙' },
+  frostb: { name:'冰冻弹', color:'#4dd6ff', icon:'❄', dur:6,  desc:'命中减速敌人50%' }
+};
+const ITEM_KEYS = Object.keys(ITEM_TYPES);
+
+/* ----------------------- 地图主题 ----------------------- */
+const THEMES = {
+  base:    { name:'钢铁基地', floor:'#0c1330', floor2:'#101a40', wall:'#2a3a6e', brick:'#7a4a2a', grid:'rgba(57,230,255,.08)' },
+  desert:  { name:'沙漠废墟', floor:'#2a2014', floor2:'#332716', wall:'#6e5a2a', brick:'#a06a2a', grid:'rgba(255,200,120,.06)' },
+  snow:    { name:'雪地要塞', floor:'#16202e', floor2:'#1c2a3a', wall:'#3a5878', brick:'#5a7a9a', grid:'rgba(180,230,255,.08)' },
+  neon:    { name:'霓虹都市', floor:'#100a26', floor2:'#1a1036', wall:'#5a2a8a', brick:'#a03a8a', grid:'rgba(255,61,240,.08)' }
+};
+const THEME_KEYS = Object.keys(THEMES);
+
+// 地图字符：#钢墙(不可破) B砖墙(可破) .空地 G草丛(减速) S沼泽(更慢) T传送 P出生 X基地
+function genMap(themeKey, seed, opts){
+  opts = opts||{};
+  const rng = seed!=null ? mulberry32(seed) : Math.random;
+  const cols = 24, rows = 16;
+  const g = [];
+  for(let y=0;y<rows;y++){ const row=[]; for(let x=0;x<cols;x++){
+    if(x===0||y===0||x===cols-1||y===rows-1) row.push('#'); else row.push('.');
+  } g.push(row); }
+  // 随机内部墙体
+  const clusters = opts.walls!=null?opts.walls:18;
+  for(let i=0;i<clusters;i++){
+    const cx = 2+Math.floor(rng()*(cols-4)), cy = 2+Math.floor(rng()*(rows-4));
+    const w = 1+Math.floor(rng()*3), h = 1+Math.floor(rng()*3);
+    const brick = rng()<0.62;
+    for(let y=cy;y<cy+h && y<rows-1;y++) for(let x=cx;x<cx+w && x<cols-1;x++){
+      if(g[y][x]==='.') g[y][x] = brick?'B':'#';
+    }
+  }
+  // 草丛/沼泽
+  for(let i=0;i<6;i++){ const cx=2+Math.floor(rng()*(cols-4)), cy=2+Math.floor(rng()*(rows-4));
+    for(let y=cy;y<cy+2 && y<rows-1;y++) for(let x=cx;x<cx+3 && x<cols-1;x++) if(g[y][x]==='.') g[y][x] = rng()<0.5?'G':'S'; }
+  // 出生点（四角内区域）
+  const spawns = [ [2,2],[cols-3,2],[2,rows-3],[cols-3,rows-3], [Math.floor(cols/2),2],[Math.floor(cols/2),rows-3] ];
+  spawns.forEach(([sx,sy])=>{ for(let y=sy-1;y<=sy+1;y++) for(let x=sx-1;x<=sx+1;x++) if(g[y]&&g[y][x]!=='#') g[y][x]='.'; g[sy][sx]='P'; });
+  // 传送点一对
+  if(rng()<0.8){ const t1=[3+Math.floor(rng()*(cols-6)),3+Math.floor(rng()*(rows-6))]; const t2=[3+Math.floor(rng()*(cols-6)),3+Math.floor(rng()*(rows-6))];
+    g[t1[1]][t1[0]]='T'; g[t2[1]][t2[0]]='T'; }
+  // 基地（保护模式）
+  let base=null;
+  if(opts.base){ const bx=Math.floor(cols/2), by=rows-2; g[by][bx]='X'; base={x:bx,y:by}; }
+  return { grid:g, cols, rows, spawns, base, theme:themeKey };
+}
+
+/* ----------------------- 粒子系统 ----------------------- */
+let particles = [];
+let shake = { t:0, mag:0 };
+function addShake(mag,dur){ if(settings.shake){ shake.mag=Math.max(shake.mag,mag); shake.t=Math.max(shake.t,dur); } }
+function spawnParticle(x,y,opt){
+  if(!settings.particles && (opt.big!==true)) return;
+  particles.push(Object.assign({ x,y, vx:0,vy:0, life:0.5, max:0.5, size:3, color:'#fff', glow:true, drag:0.9, grav:0, shape:'dot' }, opt));
+}
+function burst(x,y,color,n,spd,big){
+  for(let i=0;i<n;i++){ const a=rand(0,TAU), s=rand(spd*0.3,spd);
+    spawnParticle(x,y,{ vx:Math.cos(a)*s, vy:Math.sin(a)*s, life:rand(0.3,0.7), max:0.7, size:rand(2,5), color, drag:0.92, big }); }
+}
+function updateParticles(dt){
+  for(let i=particles.length-1;i>=0;i--){ const p=particles[i];
+    p.life-=dt; if(p.life<=0){ particles.splice(i,1); continue; }
+    p.x+=p.vx*dt; p.y+=p.vy*dt; p.vx*=p.drag; p.vy*=p.drag; p.vy+=p.grav*dt;
+  }
+  if(shake.t>0){ shake.t-=dt; if(shake.t<=0) shake.mag=0; }
+}
+function drawParticles(){
+  ctx.save();
+  for(const p of particles){ const a=clamp(p.life/p.max,0,1);
+    ctx.globalAlpha=a; if(p.glow){ ctx.shadowBlur=12; ctx.shadowColor=p.color; } else ctx.shadowBlur=0;
+    ctx.fillStyle=p.color;
+    if(p.shape==='ring'){ ctx.globalAlpha=a*0.7; ctx.lineWidth=3; ctx.strokeStyle=p.color; ctx.beginPath(); ctx.arc(p.x,p.y,p.size*(1.2-a*0.4),0,TAU); ctx.stroke(); }
+    else { ctx.beginPath(); ctx.arc(p.x,p.y,p.size,0,TAU); ctx.fill(); }
+  }
+  ctx.restore();
+}
+
+/* ----------------------- 子弹 ----------------------- */
+let bullets = [];
+class Bullet{
+  constructor(o){ Object.assign(this,{ x:0,y:0,vx:0,vy:0,dmg:10,team:0,owner:null,radius:4,speed:340,life:1.4,color:'#fff',
+    pierce:false,frost:false,burn:false,type:'normal' }, o); }
+  update(dt){
+    this.x+=this.vx*dt; this.y+=this.vy*dt; this.life-=dt;
+    // 拖尾
+    spawnParticle(this.x,this.y,{ vx:0,vy:0, life:0.18, max:0.18, size:this.radius*0.8, color:this.color, drag:1, glow:true });
+    // 撞墙
+    const tx=Math.floor(this.x/TILE), ty=Math.floor(this.y/TILE);
+    const tile = (G.map.grid[ty]&&G.map.grid[ty][tx])||'#';
+    if(tile==='#'){ this.life=0; burst(this.x,this.y,'#9fb',8,120); return; }
+    if(tile==='B'){ this.life=0; G.map.grid[ty][tx]='.'; burst(this.x,this.y,'#caa',12,150); addShake(3,0.1); Audio2.sfx.hit(); return; }
+    // 出界
+    if(this.x<0||this.y<0||this.x>G.map.cols*TILE||this.y>G.map.rows*TILE) this.life=0;
+  }
+  draw(){
+    ctx.save(); ctx.shadowBlur=10; ctx.shadowColor=this.color; ctx.fillStyle=this.color;
+    if(this.type==='flame'){ ctx.globalAlpha=0.9; ctx.beginPath(); ctx.arc(this.x,this.y,this.radius+1,0,TAU); ctx.fill();
+      ctx.globalAlpha=0.4; ctx.beginPath(); ctx.arc(this.x,this.y,this.radius+4,0,TAU); ctx.fill(); }
+    else { ctx.beginPath(); ctx.ellipse(this.x,this.y,this.radius*1.6,this.radius*0.9,Math.atan2(this.vy,this.vx),0,TAU); ctx.fill(); }
+    ctx.restore();
+  }
+}
+
+/* 统一处理子弹命中（兼容坦克与炮台两类发射者） */
+function applyBulletHit(b,e){
+  if(b.owner && b.owner.hitTank){ b.owner.hitTank(e,b.dmg,b.x,b.y); }
+  else { // 来自部署炮台
+    if(e.invuln>0) return;
+    if(e.shield>0){ e.shield-=b.dmg; if(e.shield<0){ e.hp+=e.shield; e.shield=0; } burst(b.x,b.y,'#39e6ff',6,90); return; }
+    e.hp-=b.dmg; e.flash=0.12; burst(b.x,b.y,'#fff',5,120); Audio2.sfx.hit();
+    if(e.hp<=0) e.die(b.owner);
+  }
+  if(b.burn){ e.burnT=3; e.burnSrc=b.dmg; e._burnBy=b.owner; }
+  if(b.frost){ e.slowT=Math.max(e.slowT,2); }
+}
+
+/* ----------------------- 坦克 ----------------------- */
+class Tank{
+  constructor(o){
+    Object.assign(this,{
+      id:0, type:'blade', team:0, isPlayer:false, ctrl:null, name:'',
+      x:0,y:0, vx:0,vy:0, ang:0, turret:0, // ang=车体朝向, turret=炮塔朝向
+      hp:100, maxhp:100, alive:true,
+      moveDir:{x:0,y:0}, aim:{x:1,y:0},
+      fireCd:0, skillCd:0, skillReady:true,
+      buffs:{}, // 各类增益计时
+      shield:0, stealth:0, speedMul:1, dmgMul:1, sizeMul:1, pierce:false, frostBullet:false,
+      blades:[], bladeStorm:0, aura:{type:null,t:0,r:0},
+      regenT:0, burnT:0, burnSrc:0, slowT:0, slowMul:1, invuln:0, nextDouble:false,
+      kills:0, color:'#39e6ff',
+      aiState:'chase', aiTimer:0, aiTarget:null, aiReact:0, aiDiff:'normal', aiSkill:0,
+      _px:0, _py:0, _aimAngle:0, _strafe:1, _strafeT:0, _stuck:0, _wander:0
+    }, o);
+    const t=TANK_TYPES[this.type];
+    this.maxhp = Math.round(t.hp * (t.role==='坦克型'?1.5:1));
+    this.hp = this.maxhp;
+    this.color = TEAM_COLORS[this.team] || t.color;
+    // 飞刃近卫常驻飞刃
+    if(this.type==='blade'){ this.blades=[{a:0},{a:Math.PI}]; }
+  }
+  get r(){ const t=TANK_TYPES[this.type]; return (t.body) * (this.sizeMul||1); }
+  get speed(){ const t=TANK_TYPES[this.type]; return t.speed * this.speedMul * this.slowMul * (this.stealth>0?1.3:1); }
+  get rof(){ const t=TANK_TYPES[this.type]; return t.rof * (this.type==='thunder'?1:1); }
+  effDmg(base){ return base * this.dmgMul * (this.nextDouble?2:1); }
+
+  update(dt){
+    if(!this.alive) return;
+    const t=TANK_TYPES[this.type];
+    // 计时器衰减
+    for(const k of ['shield','stealth','bladeStorm','invuln','burnT']) if(this[k]>0) this[k]=Math.max(0,this[k]-dt);
+    this.slowT=Math.max(0,this.slowT-dt); this.slowMul = this.slowT>0?0.5:1;
+    if(this.aura.t>0){ this.aura.t-=dt; if(this.aura.t<=0) this.aura.type=null; }
+    // 增益计时
+    for(const k in this.buffs){ this.buffs[k]-=dt; if(this.buffs[k]<=0) delete this.buffs[k]; }
+    if(this.buffs.atk) this.dmgMul=1.5; else this.dmgMul=1;
+    if(this.buffs.speed) this.speedMul=1.4; else this.speedMul=1;
+    if(this.buffs.shrink) this.sizeMul=0.7; else this.sizeMul=1;
+    if(this.buffs.pierce) this.pierce=true; else this.pierce=false;
+    if(this.buffs.frostb) this.frostBullet=true; else this.frostBullet=false;
+    this.nextDouble = this.stealth>0 ? this.nextDouble : false;
+    // 燃烧 DOT
+    if(this.burnT>0){ this.hp -= this.burnSrc*dt*0.12; if(this.hp<=0){ this.die(this._burnBy); } }
+    // 工程被动回血
+    if(this.type==='engineer'){ this.regenT+=dt; if(this.regenT>=10){ this.regenT=0; this.hp=Math.min(this.maxhp,this.hp+this.maxhp*0.05); } }
+    // 飞刃旋转
+    if(this.blades.length){ const sp=this.bladeStorm>0?9:4; for(const b of this.blades) b.a+=sp*dt;
+      if(this.type==='blade' && this.bladeStorm<=0 && this.blades.length>2) this.blades=this.blades.slice(0,2);
+      if(this.bladeStorm>0 && this.blades.length<8){ for(let i=this.blades.length;i<8;i++) this.blades.push({a:Math.random()*TAU}); }
+      // 飞刃伤害判定
+      const br = this.r+22;
+      for(const b of this.blades){ const bx=this.x+Math.cos(b.a)*br, by=this.y+Math.sin(b.a)*br;
+        for(const e of G.tanks){ if(e===this||!e.alive) continue; if(G.isEnemy(this,e) && dist(bx,by,e.x,e.y)<e.r+6){
+          if(!b._cd||b._cd<=0){ b._cd=0.25; this.hitTank(e, this.effDmg(t.dmg)*(this.bladeStorm>0?1.4:0.7), bx,by); }
+        } }
+        if(b._cd>0) b._cd-=dt;
+      }
+    }
+    // 极寒领域减速敌人
+    if(this.aura.type==='frost' && this.aura.t>0){ for(const e of G.tanks){ if(e!==this&&e.alive&&G.isEnemy(this,e)&&dist(this.x,this.y,e.x,e.y)<this.aura.r){ e.slowT=Math.max(e.slowT,0.3); } } }
+
+    // 控制
+    let mvx=0,mvy=0, shoot=false, skill=false;
+    if(this.isPlayer && this.ctrl) ({mvx,mvy,shoot,skill}=this.readCtrl(dt));
+    else if(!this.isPlayer) ({mvx,mvy,shoot,skill}=aiThink(this, dt));
+
+    // 移动
+    const len=Math.hypot(mvx,mvy);
+    const oX=this.x, oY=this.y;
+    if(len>0.01){ mvx/=len; mvy/=len; this.ang=Math.atan2(mvy,mvx);
+      const sp=this.speed; const nx=this.x+mvx*sp*dt, ny=this.y+mvy*sp*dt;
+      this.moveAxis(nx, this.y); this.moveAxis(this.x, ny);
+      // 履带扬尘
+      if(Math.random()<0.3) spawnParticle(this.x-Math.cos(this.ang)*this.r, this.y-Math.sin(this.ang)*this.r, {vx:rand(-10,10),vy:rand(-10,10),life:0.3,max:0.3,size:2,color:'rgba(180,200,220,.5)',drag:0.9});
+    }
+    // AI 卡墙检测（用于脱困；玩家不处理）
+    const moved=dist(this.x,this.y,oX,oY);
+    if(!this.isPlayer){ if(len>0.1 && moved<2) this._stuck+=dt; else this._stuck=Math.max(0,this._stuck-dt*2); }
+    // 炮塔瞄准
+    if(this.isPlayer && this.ctrl && this.ctrl.aim!==undefined){ this.turret=this.ctrl.aim; }
+    else if(this.aiTarget && this.aiTarget.alive){ this.turret = this._aimAngle || Math.atan2(this.aiTarget.y-this.y, this.aiTarget.x-this.x); }
+    else this.turret=this.ang;
+
+    // 射击
+    this.fireCd-=dt;
+    if(shoot && this.fireCd<=0){ this.fire(); this.fireCd=this.rof; }
+    // 技能
+    this.skillCd-=dt;
+    if(skill && this.skillCd<=0){ this.useSkill(); this.skillCd=this.skillCdMax(); }
+    // 防止被推入墙体后卡死（仅当中心落入不可破坏墙格时才修正，不影响正常手感）
+    this.unstickWall();
+    // 记录上一帧位置（供 AI 预测瞄准）
+    this._px=this.x; this._py=this.y;
+  }
+  moveAxis(nx,ny){
+    // 分轴移动并做圆-墙碰撞
+    const r=this.r;
+    const tx=Math.floor((nx)/TILE), ty=Math.floor((ny)/TILE);
+    const tile=(G.map.grid[ty]&&G.map.grid[ty][tx])||'#';
+    if(tile==='#'||tile==='B'||tile==='X'){ /* 阻挡，不移动该轴 */ }
+    else { this.x=nx; this.y=ny; }
+    // 坦克互推
+    for(const e of G.tanks){ if(e===this||!e.alive) continue; const d=dist(this.x,this.y,e.x,e.y); const min=this.r+e.r;
+      if(d<min && d>0){ const ov=(min-d)/2; const ux=(this.x-e.x)/d, uy=(this.y-e.y)/d; this.x+=ux*ov; this.y+=uy*ov; } }
+  }
+  // 被推入不可破坏墙体（地图外墙/基地）后脱困：避免中心落入墙格而卡死无法移动
+  unstickWall(){
+    const m=G.map; if(!m||!m.grid) return;
+    const g=m.grid, cols=m.cols, rows=m.rows;
+    const solid=(x,y)=>{
+      const tx=Math.floor(x/TILE), ty=Math.floor(y/TILE);
+      if(tx<0||ty<0||tx>=cols||ty>=rows) return true;   // 越界视为墙
+      const c=g[ty][tx]; return c==='#'||c==='X';         // 不可破坏障碍
+    };
+    if(!solid(this.x,this.y)) return;                    // 中心在可通行格：保持原有手感，不处理
+    // 中心被非法推入墙体：朝地图中心方向逐步挤出，直到回到可通行格
+    const cx=cols*TILE/2, cy=rows*TILE/2;
+    let dx=cx-this.x, dy=cy-this.y, dl=Math.hypot(dx,dy);
+    if(dl<1e-3){ dx=0; dy=1; } else { dx/=dl; dy/=dl; }
+    for(let i=0;i<80 && solid(this.x,this.y); i++){ this.x+=dx*4; this.y+=dy*4; }
+  }
+  readCtrl(dt){
+    const c=this.ctrl; let mvx=c.mvx||0, mvy=c.mvy||0, shoot=c.shoot, skill=c.skill;
+    return {mvx,mvy,shoot,skill};
+  }
+  fire(){
+    const t=TANK_TYPES[this.type];
+    const bx=this.x+Math.cos(this.turret)*(this.r+6), by=this.y+Math.sin(this.turret)*(this.r+6);
+    const sp=380;
+    const b=new Bullet({ x:bx,y:by, vx:Math.cos(this.turret)*sp, vy:Math.sin(this.turret)*sp, dmg:this.effDmg(t.dmg), team:this.team, owner:this, color:this.color, radius:4, life:t.range/300, pierce:this.pierce, frost:this.frostBullet, burn:(this.type==='flame'&&Math.random()<0.2) });
+    b.range=t.range; b.life=t.range/sp;
+    bullets.push(b);
+    // 炮口火光 + 抛壳
+    spawnParticle(bx,by,{vx:Math.cos(this.turret)*40,vy:Math.sin(this.turret)*40,life:0.12,max:0.12,size:6,color:'#ffd',drag:0.9});
+    burst(bx,by,this.color,4,80);
+    if(this.nextDouble){ this.nextDouble=false; }
+    Audio2.sfx.shoot();
+  }
+  skillCdMax(){ return TANK_TYPES[this.type].skillCd; }
+  useSkill(){
+    const t=TANK_TYPES[this.type]; const x=this.x,y=this.y;
+    Audio2.sfx.skill();
+    if(this.type==='blade'){ this.bladeStorm=6; burst(x,y,'#9be8ff',20,160); }
+    else if(this.type==='fortress'){ this.invuln=2; this.shield=this.maxhp*0.6; // 冲击波
+      spawnParticle(x,y,{life:0.4,max:0.4,size:120,color:'#cfe0ff',shape:'ring',drag:1});
+      addShake(8,0.3);
+      for(const e of G.tanks){ if(e!==this&&e.alive&&G.isEnemy(this,e)){ const d=dist(x,y,e.x,e.y); if(d<140){ const ux=(e.x-x)/d,uy=(e.y-y)/d; e.x+=ux*60; e.y+=uy*60; this.hitTank(e,t.dmg*1.5,x,y); } } }
+    }
+    else if(this.type==='ghost'){ this.stealth=4; this.speedMul=1.3; this.nextDouble=true; }
+    else if(this.type==='flame'){ for(let i=-2;i<=2;i++){ const a=this.turret+i*0.18; const bx=x+Math.cos(a)*(this.r+6), by=y+Math.sin(a)*(this.r+6);
+        const b=new Bullet({x:bx,y:by,vx:Math.cos(a)*300,vy:Math.sin(a)*300,dmg:this.effDmg(t.dmg*0.8),team:this.team,owner:this,color:'#ff9a4d',radius:6,life:0.9,burn:true,type:'flame'}); bullets.push(b); } }
+    else if(this.type==='frost'){ this.aura={type:'frost',t:5,r:130}; spawnParticle(x,y,{life:0.5,max:0.5,size:130,color:'#aef0ff',shape:'ring',drag:1}); }
+    else if(this.type==='thunder'){ // 闪电链
+      let cur=this, hitSet=new Set([this.id]), chain=[];
+      for(let n=0;n<3;n++){ let best=null,bd=1e9; for(const e of G.tanks){ if(e.alive&&G.isEnemy(this,e)&&!hitSet.has(e.id)){ const d=dist(cur.x,cur.y,e.x,e.y); if(d<bd){bd=d;best=e;} } }
+        if(!best) break; chain.push([cur.x,cur.y,best.x,best.y]); hitSet.add(best.id); this.hitTank(best,t.dmg*1.6, best.x,best.y); cur=best; }
+      this._lightning=chain; this._lightningT=0.25; addShake(5,0.2);
+    }
+    else if(this.type==='engineer'){ G.turrets.push(new Turret({x,y,team:this.team,owner:this,life:8})); spawnParticle(x,y,{life:0.4,max:0.4,size:50,color:'#9bffc0',shape:'ring',drag:1}); }
+  }
+  hitTank(e, dmg, hx, hy){
+    if(!e.alive) return;
+    if(e.invuln>0) return;
+    if(e.shield>0){ e.shield-=dmg; if(e.shield<0){ e.hp+=e.shield; e.shield=0; } burst(hx,hy,'#39e6ff',6,90); return; }
+    e.hp-=dmg;
+    e.flash=0.12;
+    burst(hx,hy,'#fff',5,120);
+    Audio2.sfx.hit();
+    if(this && (this.type==='flame'||this.frostBullet)) { /* 触发 */ }
+    if(this && this.type==='frost'){ e.slowT=Math.max(e.slowT,2); }
+    if(this && this.frostBullet){ e.slowT=Math.max(e.slowT,2); }
+    if(this && this.burn){ e.burnT=3; e.burnSrc=dmg; e._burnBy=this; }
+    if(e.hp<=0) e.die(this);
+  }
+  die(killer){
+    if(!this.alive) return;
+    this.alive=false; this.hp=0;
+    burst(this.x,this.y,this.color,30,220,true); burst(this.x,this.y,'#fff',12,160);
+    Audio2.sfx.explode(); addShake(10,0.35);
+    G.onKill(this, killer);
+  }
+  draw(){
+    if(!this.alive) return;
+    const t=TANK_TYPES[this.type], r=this.r;
+    ctx.save(); ctx.translate(this.x,this.y);
+    // 隐身淡显
+    if(this.stealth>0) ctx.globalAlpha=0.28;
+    // 阴影
+    ctx.save(); ctx.globalAlpha*=0.4; ctx.fillStyle='#000'; ctx.beginPath(); ctx.ellipse(0,r*0.7,r*0.9,r*0.4,0,0,TAU); ctx.fill(); ctx.restore();
+    // 车体
+    ctx.save(); ctx.rotate(this.ang);
+    ctx.shadowBlur=14; ctx.shadowColor=this.color;
+    ctx.fillStyle=this.color;
+    roundRect(-r,-r*0.8,r*2,r*1.6,r*0.4); ctx.fill();
+    // 履带
+    ctx.shadowBlur=0; ctx.fillStyle='rgba(0,0,0,.45)';
+    roundRect(-r,-r*0.95,r*2,r*0.3,3); ctx.fill();
+    roundRect(-r, r*0.65,r*2,r*0.3,3); ctx.fill();
+    // 装甲纹
+    ctx.fillStyle=this.color;
+    if(this.type==='fortress'){ roundRect(-r*0.4,-r*0.6,r*0.8,r*1.2,4); ctx.fill(); }
+    if(this.type==='engineer'){ ctx.fillStyle=this.accent; ctx.beginPath(); ctx.arc(0,0,r*0.35,0,TAU); ctx.fill(); }
+    if(this.type==='ghost'){ ctx.globalAlpha*=0.6; roundRect(-r*0.3,-r*0.3,r*0.6,r*0.6,3); ctx.fill(); }
+    ctx.restore();
+    // 炮塔
+    ctx.save(); ctx.rotate(this.turret);
+    ctx.shadowBlur=14; ctx.shadowColor=this.accent; ctx.fillStyle=this.accent;
+    ctx.beginPath(); ctx.arc(0,0,r*0.55,0,TAU); ctx.fill();
+    // 炮管
+    ctx.fillStyle=this.color; roundRect(0,-r*0.22, t.barrel+r*0.4, r*0.44, 3); ctx.fill();
+    if(this.type==='thunder'){ ctx.fillStyle='#fff7c4'; ctx.fillRect(t.barrel*0.4, -1.5, t.barrel*0.5, 3); }
+    ctx.restore();
+    // 受击闪白
+    if(this.flash>0){ this.flash-=0.016; ctx.globalAlpha=this.flash*4; ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(0,0,r,0,TAU); ctx.fill(); ctx.globalAlpha=this.stealth>0?0.28:1; }
+    ctx.restore();
+    // 极寒领域
+    if(this.aura.type==='frost'&&this.aura.t>0){ ctx.save(); ctx.globalAlpha=0.18+0.05*Math.sin(performance.now()/200); ctx.fillStyle='#aef0ff'; ctx.beginPath(); ctx.arc(this.x,this.y,this.aura.r,0,TAU); ctx.fill(); ctx.restore(); }
+    // 飞刃
+    if(this.blades.length){ const br=r+22; ctx.save(); ctx.shadowBlur=12; ctx.shadowColor='#9be8ff';
+      for(const b of this.blades){ const bx=this.x+Math.cos(b.a)*br, by=this.y+Math.sin(b.a)*br; ctx.fillStyle=this.bladeStorm>0?'#fff':'#9be8ff';
+        ctx.save(); ctx.translate(bx,by); ctx.rotate(b.a); ctx.beginPath(); ctx.moveTo(-7,-3); ctx.lineTo(7,0); ctx.lineTo(-7,3); ctx.closePath(); ctx.fill(); ctx.restore(); } ctx.restore(); }
+    // 闪电链
+    if(this._lightning&&this._lightningT>0){ this._lightningT-=0.016; ctx.save(); ctx.strokeStyle='#fff7c4'; ctx.shadowBlur=14; ctx.shadowColor='#ffe14d'; ctx.lineWidth=3;
+      for(const s of this._lightning){ ctx.beginPath(); ctx.moveTo(s[0],s[1]); const mx=(s[0]+s[2])/2+rand(-12,12),my=(s[1]+s[3])/2+rand(-12,12); ctx.lineTo(mx,my); ctx.lineTo(s[2],s[3]); ctx.stroke(); } ctx.restore(); }
+    // 护盾
+    if(this.shield>0){ ctx.save(); ctx.globalAlpha=0.3+0.2*Math.sin(performance.now()/150); ctx.strokeStyle='#39e6ff'; ctx.lineWidth=2; ctx.shadowBlur=12; ctx.shadowColor='#39e6ff'; ctx.beginPath(); ctx.arc(this.x,this.y,r+6,0,TAU); ctx.stroke(); ctx.restore(); }
+    // 血条（世界坐标上方）
+    this.drawHpBar();
+  }
+  drawHpBar(){
+    const r=this.r; const w=Math.max(28,r*2.2), h=5; const x=this.x-w/2, y=this.y-r-12;
+    ctx.save();
+    ctx.fillStyle='rgba(0,0,0,.55)'; roundRect(x-1,y-1,w+2,h+2,3); ctx.fill();
+    const ratio=clamp(this.hp/this.maxhp,0,1);
+    const grad=ctx.createLinearGradient(x,0,x+w,0);
+    grad.addColorStop(0,'#ff4d5e'); grad.addColorStop(0.5,'#ffe14d'); grad.addColorStop(1,'#5dff8f');
+    ctx.fillStyle=grad; roundRect(x,y,w*ratio,h,3); ctx.fill();
+    ctx.strokeStyle=this===G.focusTank?'#fff':'rgba(255,255,255,.5)'; ctx.lineWidth=this===G.focusTank?2:1; ctx.shadowBlur=this===G.focusTank?8:0; ctx.shadowColor='#fff';
+    roundRect(x,y,w,h,3); ctx.stroke();
+    ctx.restore();
+    // 技能冷却小标
+    if(this.skillCd>0){ ctx.save(); ctx.fillStyle='rgba(0,0,0,.5)'; ctx.font='9px sans-serif'; ctx.textAlign='center'; ctx.fillText(Math.ceil(this.skillCd)+'s', this.x, y-3); ctx.restore(); }
+  }
+}
+function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+
+/* ----------------------- 部署炮台（工程） ----------------------- */
+class Turret{
+  constructor(o){ Object.assign(this,{x:0,y:0,team:0,owner:null,life:8,cd:0,r:14,color:'#9bffc0',name:'炮台',kills:0},o); }
+  update(dt){ this.life-=dt; this.cd-=dt; if(this.cd<=0){ // 自动射击最近敌人
+    let best=null,bd=320; for(const e of G.tanks){ if(e.alive&&G.isEnemy(this,e)){ const d=dist(this.x,this.y,e.x,e.y); if(d<bd){bd=d;best=e;} } }
+    if(best){ const a=Math.atan2(best.y-this.y,best.x-this.x); const b=new Bullet({x:this.x+Math.cos(a)*18,y:this.y+Math.sin(a)*18,vx:Math.cos(a)*360,vy:Math.sin(a)*360,dmg:this.owner?this.owner.effDmg(9):9,team:this.team,owner:this,color:'#9bffc0',radius:4,life:1}); bullets.push(b); this.cd=0.5; Audio2.sfx.shoot(); }
+  } }
+  draw(){ ctx.save(); ctx.translate(this.x,this.y); ctx.shadowBlur=10; ctx.shadowColor=this.color; ctx.fillStyle=this.color; ctx.beginPath(); ctx.arc(0,0,this.r,0,TAU); ctx.fill();
+    ctx.fillStyle='#04121a'; ctx.beginPath(); ctx.arc(0,0,this.r*0.45,0,TAU); ctx.fill(); ctx.restore(); }
+}
+
+/* ----------------------- 道具 ----------------------- */
+let items = [];
+class ItemPickup{
+  constructor(x,y,kind){ this.x=x; this.y=y; this.kind=kind; this.t=0; this.r=12; }
+  update(dt){ this.t+=dt; }
+  draw(){ const d=ITEM_TYPES[this.kind]; const bob=Math.sin(this.t*3)*3;
+    ctx.save(); ctx.translate(this.x,this.y+bob);
+    // 光柱
+    ctx.globalAlpha=0.25; ctx.fillStyle=d.color; ctx.fillRect(-4,-40,8,46); ctx.globalAlpha=1;
+    ctx.shadowBlur=16; ctx.shadowColor=d.color; ctx.strokeStyle=d.color; ctx.lineWidth=2; ctx.fillStyle='rgba(10,16,46,.9)';
+    ctx.beginPath(); ctx.arc(0,0,this.r,0,TAU); ctx.fill(); ctx.stroke();
+    ctx.fillStyle=d.color; ctx.font='14px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(d.icon,0,1);
+    ctx.restore();
+  }
+}
+
+/* ----------------------- AI ----------------------- */
+// 视线检测：两点之间是否被钢墙/砖墙/基地阻挡
+function hasLOS(ax,ay,bx,by){
+  const steps=Math.max(1,Math.ceil(dist(ax,ay,bx,by)/TILE));
+  for(let i=1;i<steps;i++){ const t=i/steps, x=lerp(ax,bx,t), y=lerp(ay,by,t);
+    const tx=Math.floor(x/TILE), ty=Math.floor(y/TILE);
+    const c=(G.map.grid[ty]&&G.map.grid[ty][tx])||'#';
+    if(c==='#'||c==='B'||c==='X') return false;
+  }
+  return true;
+}
+function aiThink(tank, dt){
+  const diff = tank.aiDiff;
+  tank.aiReact-=dt;
+  // 反应间隔：简单慢、困难快（决定决策频率）
+  if(tank.aiReact>0) return { mvx:tank.moveDir.x||0, mvy:tank.moveDir.y||0, shoot:tank._shoot, skill:tank._skill };
+  tank.aiReact = diff==='easy'?0.42:diff==='normal'?0.18:0.07;
+  // 目标：最近的存活敌人
+  let best=null,bd=1e9;
+  for(const e of G.tanks){ if(e.alive&&G.isEnemy(tank,e)){ const d=dist(tank.x,tank.y,e.x,e.y); if(d<bd){bd=d;best=e;} } }
+  tank.aiTarget=best;
+  let mvx=0,mvy=0,shoot=false,skill=false;
+  const tdef=TANK_TYPES[tank.type];
+  const lowHp = tank.hp < tank.maxhp*0.3;
+
+  if(!best){ // 无敌人：在地图内安全游走（避开墙体与边界）
+    tank.aiTimer-=dt; if(tank.aiTimer<=0){ tank.aiTimer=rand(0.8,1.6); tank._wander=rand(0,TAU); }
+    let wa=tank._wander||0;
+    // 若靠近边界则转向地图中心
+    const mw=G.map.cols*TILE, mh=G.map.rows*TILE;
+    const edge = Math.min(tank.x, tank.y, mw-tank.x, mh-tank.y);
+    if(edge<70){ wa=Math.atan2(mh/2-tank.y, mw/2-tank.x); }
+    mvx=Math.cos(wa); mvy=Math.sin(wa);
+  } else {
+    const d=bd;
+    // 期望交战距离：远程远、近战近、其余适中
+    let pref = tdef.range*0.55;
+    if(tank.type==='thunder') pref=tdef.range*0.8;
+    if(tank.type==='blade') pref=72;
+    if(tank.type==='fortress') pref=110;
+    const ang=Math.atan2(best.y-tank.y,best.x-tank.x);
+    // 预测瞄准（困难更准、普通略预判），利用目标上一帧位移
+    let tx=best.x, ty=best.y;
+    if(diff!=='easy' && best._px!==undefined){
+      const lead = diff==='hard'?6:3;
+      tx += (best.x-best._px)*lead; ty += (best.y-best._py)*lead;
+    }
+    const tAng=Math.atan2(ty-tank.y, tx-tank.x);
+    const aimErr = diff==='easy'?0.22:diff==='normal'?0.09:0.025;
+    tank._aimAngle = tAng + rand(-aimErr,aimErr);
+
+    // ---- 走位（风筝）----
+    if(tank._stuck>0.3){ // 卡墙：沿墙横向滑动脱困
+      const sa=tank.ang+Math.PI/2*(tank._strafe||1);
+      mvx=Math.cos(sa); mvy=Math.sin(sa);
+    } else {
+      let moveAng;
+      if(d > pref+30) moveAng = ang;                 // 距离太远：靠近
+      else if(d < pref-30) moveAng = ang+Math.PI;    // 太近：后撤风筝
+      else moveAng = ang + (tank._strafe||1)*Math.PI/2; // 合适距离：横向绕圈
+      if(lowHp && diff!=='easy') moveAng = ang+Math.PI; // 残血优先撤退
+      // 侧移方向偶尔切换，避免死板
+      tank._strafeT=(tank._strafeT||0)-dt; if(tank._strafeT<=0){ tank._strafeT=rand(1.4,3); tank._strafe=(Math.random()<0.5?1:-1); }
+      mvx=Math.cos(moveAng); mvy=Math.sin(moveAng);
+    }
+    // 避障：前方有墙则尝试左右绕行（始终留在地图内）
+    const look=tank.r+28;
+    const fx=tank.x+Math.cos(Math.atan2(mvy,mvx))*look, fy=tank.y+Math.sin(Math.atan2(mvy,mvx))*look;
+    const txx=Math.floor(fx/TILE), tyy=Math.floor(fy/TILE);
+    const tile=(G.map.grid[tyy]&&G.map.grid[tyy][txx])||'#';
+    if(tile==='#'||tile==='B'||tile==='X'){
+      const alt=Math.atan2(mvy,mvx)+1.3;
+      const fx2=tank.x+Math.cos(alt)*look, fy2=tank.y+Math.sin(alt)*look;
+      const tx3=Math.floor(fx2/TILE), ty3=Math.floor(fy2/TILE);
+      const c3=(G.map.grid[ty3]&&G.map.grid[ty3][tx3])||'.';
+      const a2 = (c3==='#'||c3==='B'||c3==='X') ? Math.atan2(mvy,mvx)-1.3 : alt;
+      mvx=Math.cos(a2); mvy=Math.sin(a2);
+    }
+
+    // ---- 捡道具：附近且相对安全，残血优先回血 ----
+    let tItem=null, tiBest=1e9;
+    for(const it of items){ const di=dist(tank.x,tank.y,it.x,it.y);
+      if(di<260){ const heal=ITEM_TYPES[it.kind].name==='回血'; const score=di*(heal?0.4:1); if(score<tiBest){ tiBest=score; tItem=it; } } }
+    if(tItem && (!lowHp || ITEM_TYPES[tItem.kind].name==='回血') && dist(tank.x,tank.y,tItem.x,tItem.y)<200){
+      const ia=Math.atan2(tItem.y-tank.y, tItem.x-tank.x); mvx=Math.cos(ia); mvy=Math.sin(ia);
+    }
+
+    // ---- 开火：射程内 + 视线无遮挡 ----
+    const los = (diff==='easy') ? true : hasLOS(tank.x,tank.y,best.x,best.y);
+    if(d < tdef.range && los) shoot=true;
+
+    // ---- 技能：按坦克类型与战况智能释放 ----
+    if(tank.skillCd<=0){
+      const ok = diff==='hard'?0.85:diff==='normal'?0.55:0.3;
+      if(Math.random()<ok){
+        switch(tank.type){
+          case 'blade':    skill = d<95; break;                       // 敌人贴近放旋刃
+          case 'fortress': skill = d<150 || lowHp; break;             // 近身或残血放壁垒
+          case 'ghost':    skill = d<210; break;                      // 接近时隐身偷袭
+          case 'flame':    skill = d<tdef.range*0.85; break;          // 前方扇形弹幕
+          case 'frost':    skill = d<150; break;                      // 减速领域
+          case 'thunder':  skill = d>110 && d<tdef.range; break;      // 中远距离闪电锁
+          case 'engineer': skill = d<220; break;                      // 放自动炮台
+        }
+      }
+    }
+  }
+  tank.moveDir={x:mvx,y:mvy}; tank._shoot=shoot; tank._skill=skill;
+  return {mvx,mvy,shoot,skill};
+}
+function angDiff(a,b){ let d=a-b; while(d>Math.PI)d-=TAU; while(d<-Math.PI)d+=TAU; return d; }
+
+/* ----------------------- 游戏主对象 ----------------------- */
+const G = {
+  state:'menu', map:null, tanks:[], turrets:[], focusTank:null,
+  mode:'ffa', players:[], // players: [{type,team,isPlayer,ctrl,aiDiff}]
+  diff:'normal', theme:'base', countdown:0, time:0, paused:false,
+  killFeed:[], base:null, baseHp:100, winCond:'elim', surviveTime:0, surviveLeft:0,
+  isEnemy(a,b){ // 判断 a、b 是否敌对
+    if(!a.alive||!b.alive) return false;
+    if(this.mode==='team') return a.team!==b.team;
+    return a.team!==b.team || a.isPlayer!==b.isPlayer || true; // 混战：不同阵营即为敌（每台各自为战时 team 均不同）
+  },
+  onKill(victim, killer){
+    if(killer && killer!==victim){ killer.kills++; this.addFeed(killer.name+' 淘汰了 '+victim.name); if(killer._streak!==undefined) killer._streak++; }
+    else this.addFeed(victim.name+' 阵亡');
+    // 闯关：敌人死亡检查胜利
+  },
+  addFeed(t){ this.killFeed.unshift(t); if(this.killFeed.length>4) this.killFeed.pop(); }
+};
+
+/* ----------------------- 输入 ----------------------- */
+const keys = {};
+window.addEventListener('keydown', e=>{
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+  keys[e.key.toLowerCase()] = true;
+  if(e.key==='Escape'||e.key.toLowerCase()==='p'){ if(G.state==='play') togglePause(); }
+});
+window.addEventListener('keyup', e=>{ keys[e.key.toLowerCase()] = false; });
+let mouse={x:0,y:0,down:false,right:false};
+cv.addEventListener('mousemove', e=>{ const r=cv.getBoundingClientRect(); mouse.x=e.clientX-r.left; mouse.y=e.clientY-r.top; });
+cv.addEventListener('mousedown', e=>{ Audio2.ensure(); if(e.button===0) mouse.down=true; if(e.button===2) mouse.right=true; });
+window.addEventListener('mouseup', e=>{ if(e.button===0) mouse.down=false; if(e.button===2) mouse.right=false; });
+cv.addEventListener('contextmenu', e=>e.preventDefault());
+
+// 玩家控制映射
+function playerCtrl(idx){
+  // 返回该玩家每帧的输入对象
+  const c={ mvx:0,mvy:0,shoot:false,skill:false,aim:undefined };
+  if(idx===0){ // WASD + 鼠标
+    if(keys['w'])c.mvy-=1; if(keys['s'])c.mvy+=1; if(keys['a'])c.mvx-=1; if(keys['d'])c.mvx+=1;
+    c.shoot=mouse.down||keys[' ']||keys['j']; c.skill=mouse.right||keys['shift']||keys['k'];
+    if(G.focusTank){ const wp=screenToWorld(mouse.x,mouse.y); c.aim=Math.atan2(wp.y-G.focusTank.y, wp.x-G.focusTank.x); }
+  } else if(idx===1){ // 方向键 + 小键盘0(射击)/Enter(技能)
+    if(keys['arrowup'])c.mvy-=1; if(keys['arrowdown'])c.mvy+=1; if(keys['arrowleft'])c.mvx-=1; if(keys['arrowright'])c.mvx+=1;
+    c.shoot=keys['0']||keys['enter']; c.skill=keys['.'];
+    const p=G.players[1]._tank; if(p){ c.aim=p.ang; }
+  } else if(idx===2){ // IJKL + U(技能) O(射击)
+    if(keys['i'])c.mvy-=1; if(keys['k'])c.mvy+=1; if(keys['j'])c.mvx-=1; if(keys['l'])c.mvx+=1;
+    c.shoot=keys['o']; c.skill=keys['u']; const p=G.players[2]._tank; if(p)c.aim=p.ang;
+  } else if(idx===3){ // TFGH + Y(技能) H? 冲突，改用 Y技能 / B射击
+    if(keys['t'])c.mvy-=1; if(keys['g'])c.mvy+=1; if(keys['f'])c.mvx-=1; if(keys['h'])c.mvx+=1;
+    c.shoot=keys['b']; c.skill=keys['y']; const p=G.players[3]._tank; if(p)c.aim=p.ang;
+  }
+  // 触控（仅玩家1）
+  if(idx===0 && touch.active){ c.mvx=touch.dx; c.mvy=touch.dy; c.shoot=c.shoot||touch.shoot; c.skill=c.skill||touch.skill;
+    if(G.focusTank){ c.aim=G.focusTank.ang+Math.atan2(touch.dy,touch.dx); } }
+  return c;
+}
+
+/* ----------------------- 触控 ----------------------- */
+const touch={ active:false, dx:0,dy:0, shoot:false, skill:false, id:null };
+const joy=document.getElementById('joy'), joyKnob=document.getElementById('joyKnob');
+const bShoot=document.getElementById('bShoot'), bSkill=document.getElementById('bSkill');
+const touchLayer=document.getElementById('touch');
+function isTouchDevice(){ return ('ontouchstart' in window) || navigator.maxTouchPoints>0; }
+function setupTouch(){
+  if(!isTouchDevice()) return;
+  touchLayer.classList.add('on'); touch.active=true;
+  const jr=joy.getBoundingClientRect(); let joyId=null;
+  joy.addEventListener('touchstart',e=>{ e.preventDefault(); const t=e.changedTouches[0]; joyId=t.identifier; joyMove(t); },{passive:false});
+  joy.addEventListener('touchmove',e=>{ e.preventDefault(); for(const t of e.changedTouches) if(t.identifier===joyId) joyMove(t); },{passive:false});
+  function joyEnd(e){ for(const t of e.changedTouches) if(t.identifier===joyId){ joyId=null; touch.dx=touch.dy=0; joyKnob.style.transform='translate(-50%,-50%)'; } }
+  joy.addEventListener('touchend',e=>{ e.preventDefault(); joyEnd(e); },{passive:false});
+  joy.addEventListener('touchcancel',e=>{ joyEnd(e); },{passive:false});
+  function joyMove(t){ const r=joy.getBoundingClientRect(); let dx=t.clientX-(r.left+r.width/2), dy=t.clientY-(r.top+r.height/2); const max=r.width/2-10; const len=Math.hypot(dx,dy); if(len>max){ dx*=max/len; dy*=max/len; } touch.dx=dx/max; touch.dy=dy/max; joyKnob.style.transform=`translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`; }
+  bShoot.addEventListener('touchstart',e=>{e.preventDefault();touch.shoot=true;Audio2.ensure();},{passive:false});
+  bShoot.addEventListener('touchend',e=>{e.preventDefault();touch.shoot=false;},{passive:false});
+  bSkill.addEventListener('touchstart',e=>{e.preventDefault();touch.skill=true;Audio2.ensure();},{passive:false});
+  bSkill.addEventListener('touchend',e=>{e.preventDefault();touch.skill=false;},{passive:false});
+}
+setupTouch();
+
+/* ----------------------- 相机（缩放适配） ----------------------- */
+let cam={ scale:1, ox:0, oy:0 };
+function computeCam(){
+  const mw=G.map.cols*TILE, mh=G.map.rows*TILE;
+  let s=Math.min(VW/mw, VH/mh)*0.98; s=clamp(s,0.35,1.8); cam.scale=s;
+  cam.ox=(VW-mw*s)/2; cam.oy=(VH-mh*s)/2;
+}
+function screenToWorld(sx,sy){ return { x:(sx-cam.ox)/cam.scale, y:(sy-cam.oy)/cam.scale }; }
+function worldToScreen(wx,wy){ return { x:wx*cam.scale+cam.ox, y:wy*cam.scale+cam.oy }; }
+
+/* ----------------------- 游戏开始配置 ----------------------- */
+const settings={ sound:true, music:true, shake:true, particles:true, vol:0.7, musicVol:0.4 };
+const save = loadSave();
+
+function loadSave(){
+  const def = { unlocked:0, stars:{}, selectedTank:'blade', set:{ vol:70, music:40, shake:1, particles:1 } };
+  try{
+    const raw = localStorage.getItem('steelStormSave');
+    if(raw){
+      const s = JSON.parse(raw);
+      if(s && typeof s==='object'){
+        const validSet = (s.set && typeof s.set==='object') ? s.set : {};
+        const out = { unlocked: (s.unlocked!==undefined ? s.unlocked : def.unlocked), stars: (s.stars || def.stars), selectedTank: (s.selectedTank || def.selectedTank), set: Object.assign({}, def.set, validSet) };
+        return out;
+      }
+    }
+  }catch(e){}
+  return def;
+}
+function writeSave(){ try{ localStorage.setItem('steelStormSave', JSON.stringify(save)); }catch(e){} }
+
+// 当前对战配置（模式选择界面用）
+const cfg = { type:'ffa', count:4, map:'base', diff:'normal', mode:'versus' };
+
+/* ----------------------- 建立一场战斗 ----------------------- */
+function buildMatch(players){
+  // players: [{type,team,isPlayer,aiDiff}]
+  G.tanks=[]; G.turrets=[]; bullets=[]; items=[]; particles=[]; G.killFeed=[];
+  G.base=null; G.baseHp=100; G.time=0;
+  const mapSeed = cfg.mode==='campaign' ? (1000+G.campaignLevel) : Math.floor(Math.random()*99999);
+  const needBase = cfg.mode==='campaign' && G.winCond==='protect';
+  G.map = genMap(cfg.map, mapSeed, { base:needBase, walls: cfg.mode==='campaign'?22:16 });
+  computeCam();
+  // 分配出生点
+  const spawns=G.map.spawns.slice();
+  players.forEach((p,i)=>{
+    const sp=spawns[i%spawns.length];
+    const tk=new Tank({ id:i, type:p.type, team:p.team, isPlayer:p.isPlayer, aiDiff:p.aiDiff||'normal', name:p.name||('P'+(i+1)) });
+    tk.x=sp[0]*TILE+TILE/2; tk.y=sp[1]*TILE+TILE/2;
+    tk._px=tk.x; tk._py=tk.y;
+    if(p.isPlayer){ tk.ctrl={}; G.players[i]._tank=tk; }
+    G.tanks.push(tk);
+  });
+  // 焦点坦克（HUD/玩家1）
+  G.focusTank = G.tanks.find(t=>t.isPlayer) || G.tanks[0];
+  if(G.mode==='ffa'){ G.tanks.forEach((t,i)=>{ if(!t.isPlayer) t.team=10+i; }); } // 混战各为不同阵营
+  // 道具定时刷新
+  G.itemTimer=3;
+  G.countdown=3;
+}
+
+/* ----------------------- 更新循环 ----------------------- */
+let lastT=performance.now(), acc=0; const STEP=1/60;
+function loop(now){
+  requestAnimationFrame(loop);
+  let dt=(now-lastT)/1000; lastT=now; if(dt>0.1)dt=0.1;
+  if(G.state==='play' && !G.paused){ try{ acc+=dt; while(acc>=STEP){ step(STEP); acc-=STEP; } }catch(e){ console.error('step error:',e); acc=0; } }
+  try{ render(); }catch(e){ console.error('render error:',e); }
+}
+function step(dt){
+  if(G.countdown>0){ G.countdown-=dt; if(G.countdown<=0){ G.countdown=0; toast('战斗开始！'); } }
+  G.time+=dt;
+  // 刷新玩家控制
+  G.players.forEach((p,i)=>{ if(p.isPlayer){ p._tank.ctrl=playerCtrl(i); } });
+  // 更新坦克
+  for(const t of G.tanks) t.update(dt);
+  // 更新子弹
+  for(let i=bullets.length-1;i>=0;i--){ const b=bullets[i]; b.update(dt);
+    if(b.life>0){ for(const e of G.tanks){ if(!e.alive) continue; if(!G.isEnemy(b.owner,e)) continue;
+      if(dist(b.x,b.y,e.x,e.y)<e.r+b.radius){
+        if(b.pierce){ if(b._hitSet&&b._hitSet.has(e.id)) continue; b._hitSet=b._hitSet||new Set(); b._hitSet.add(e.id); }
+        applyBulletHit(b,e);
+        if(!b.pierce){ b.life=0; break; }
+      }
+    } }
+    if(b.life<=0) bullets.splice(i,1);
+  }
+  // 更新炮台
+  for(let i=G.turrets.length-1;i>=0;i--){ const tr=G.turrets[i]; tr.update(dt); if(tr.life<=0) G.turrets.splice(i,1); }
+  // 更新道具
+  for(let i=items.length-1;i>=0;i--){ const it=items[i]; it.update(dt);
+    for(const t of G.tanks){ if(t.alive && dist(t.x,t.y,it.x,it.y)<t.r+it.r){ applyItem(t,it.kind); items.splice(i,1); break; } }
+  }
+  // 刷新道具
+  G.itemTimer-=dt; if(G.itemTimer<=0){ G.itemTimer=rand(5,9); spawnItem(); }
+  // 基地保护
+  if(G.winCond==='protect' && G.map.base){ /* 敌人到达基地则扣血 */ for(const e of G.tanks){ if(e.alive&&!e.isPlayer&&dist(e.x,e.y,G.map.base.x*TILE+TILE/2,G.map.base.y*TILE+TILE/2)<TILE){ G.baseHp-=20*dt; if(G.baseHp<=0){ endMatch(false,'基地被摧毁'); } } }
+    // 玩家到达基地可修？略
+  }
+  // 限时生存
+  if(G.winCond==='survive'){ G.surviveLeft-=dt; if(G.surviveLeft<=0) endMatch(G.focusTank&&G.focusTank.alive,'生存成功'); }
+  updateParticles(dt);
+  // 胜负判定
+  checkWin();
+}
+function spawnItem(){
+  for(let tries=0;tries<20;tries++){ const tx=randi(1,G.map.cols-2), ty=randi(1,G.map.rows-2); const tile=(G.map.grid[ty]&&G.map.grid[ty][tx])||'#'; if(tile==='.'||tile==='G'||tile==='S'){ const kind=ITEM_KEYS[randi(0,ITEM_KEYS.length-1)]; items.push(new ItemPickup(tx*TILE+TILE/2,ty*TILE+TILE/2,kind)); break; } }
+}
+function applyItem(tank,kind){
+  const d=ITEM_TYPES[kind];
+  Audio2.sfx.pickup();
+  if(kind==='heal'){ tank.hp=Math.min(tank.maxhp,tank.hp+tank.maxhp*0.3); }
+  else if(kind==='shield'){ tank.shield=tank.maxhp*0.5; tank.buffs.shield=d.dur; }
+  else tank.buffs[kind]=d.dur;
+  // 光柱+提示
+  burst(tank.x,tank.y,d.color,16,120);
+  if(tank===G.focusTank || !tank.isPlayer) toast(tank.name+' 获得【'+d.name+'】');
+  G.addFeed(tank.name+' 拾取 '+d.name);
+}
+
+function checkWin(){
+  if(G.countdown>0) return;
+  if(cfg.mode==='campaign'){
+    const enemies=G.tanks.filter(t=>!t.isPlayer&&t.alive);
+    if(G.winCond==='elim'){ if(enemies.length===0) endMatch(true,'全部敌人已清除'); }
+    return;
+  }
+  const alive=G.tanks.filter(t=>t.alive);
+  if(G.mode==='team'){
+    const teams=new Set(alive.map(t=>t.team));
+    if(teams.size===1 && alive.length>0){ const winTeam=[...teams][0]; const playerWon=G.tanks.some(t=>t.isPlayer&&t.alive&&t.team===winTeam); endMatch(playerWon,'团队战结束'); }
+    else if(alive.length<=1){ endMatch(G.focusTank&&G.focusTank.alive,'战斗结束'); }
+  } else { // ffa
+    const playersAlive=alive.filter(t=>t.isPlayer);
+    if(alive.length<=1){ const w=alive[0]; const me=w&&w.isPlayer; endMatch(me,'最后存活'); }
+    else if(playersAlive.length===0){ endMatch(false,'你已被淘汰'); }
+  }
+}
+function endMatch(win, msg){
+  if(G.state!=='play') return;
+  G.state='result'; G.paused=false;
+  Audio2.sfx[win?'win':'lose']();
+  showResult(win, msg);
+}
+
+/* ----------------------- 渲染 ----------------------- */
+function render(){
+  ctx.clearRect(0,0,VW,VH);
+  if(G.state==='menu'||G.state==='mode'||G.state==='tank'||G.state==='level'||G.state==='set'||G.state==='help'){ return; }
+  if(!G.map) return;
+  ctx.save();
+  // 屏幕震动
+  if(shake.t>0){ ctx.translate(rand(-shake.mag,shake.mag), rand(-shake.mag,shake.mag)); }
+  // 相机
+  ctx.translate(cam.ox,cam.oy); ctx.scale(cam.scale,cam.scale);
+  drawMap();
+  // 道具
+  for(const it of items) it.draw();
+  // 炮台
+  for(const tr of G.turrets) tr.draw();
+  // 子弹
+  for(const b of bullets) b.draw();
+  // 坦克（仅绘制；逻辑在 step 中更新）
+  for(const t of G.tanks) t.draw();
+  // 粒子
+  drawParticles();
+  ctx.restore();
+  // HUD（屏幕坐标）
+  drawHUD();
+}
+
+function drawMap(){
+  const m=G.map, theme=THEMES[m.theme];
+  for(let y=0;y<m.rows;y++) for(let x=0;x<m.cols;x++){ const c=m.grid[y][x]; const px=x*TILE, py=y*TILE;
+    if(c==='#'){ ctx.fillStyle=theme.wall; ctx.fillRect(px,py,TILE,TILE); ctx.strokeStyle='rgba(255,255,255,.06)'; ctx.strokeRect(px+0.5,py+0.5,TILE-1,TILE-1); }
+    else if(c==='B'){ ctx.fillStyle=theme.brick; ctx.fillRect(px+2,py+2,TILE-4,TILE-4); ctx.strokeStyle='rgba(0,0,0,.3)'; ctx.strokeRect(px+2.5,py+2.5,TILE-5,TILE-5); }
+    else if(c==='G'){ ctx.fillStyle='rgba(80,200,120,.22)'; ctx.fillRect(px,py,TILE,TILE); }
+    else if(c==='S'){ ctx.fillStyle='rgba(120,90,60,.3)'; ctx.fillRect(px,py,TILE,TILE); }
+    else if(c==='T'){ ctx.fillStyle='rgba(255,61,240,.25)'; ctx.fillRect(px,py,TILE,TILE); ctx.strokeStyle='#ff3df0'; ctx.lineWidth=2; ctx.strokeRect(px+4,py+4,TILE-8,TILE-8); }
+    else if(c==='X'){ ctx.fillStyle='rgba(120,255,140,.3)'; ctx.fillRect(px,py,TILE,TILE); ctx.strokeStyle='#5dff8f'; ctx.lineWidth=2; ctx.strokeRect(px+3,py+3,TILE-6,TILE-6); }
+    else { // 地面网格
+      ctx.fillStyle=((x+y)&1)?theme.floor:theme.floor2; ctx.fillRect(px,py,TILE,TILE);
+      ctx.strokeStyle=theme.grid; ctx.lineWidth=1; ctx.strokeRect(px+0.5,py+0.5,TILE-1,TILE-1);
+    }
+  }
+  // 基地血量（保护模式）
+  if(m.base){ ctx.save(); ctx.fillStyle='rgba(0,0,0,.5)'; ctx.fillRect(m.base.x*TILE+4,m.base.y*TILE-8,TILE-8,4); ctx.fillStyle='#5dff8f'; ctx.fillRect(m.base.x*TILE+4,m.base.y*TILE-8,(TILE-8)*clamp(G.baseHp/100,0,1),4); ctx.restore(); }
+}
+
+function drawHUD(){
+  ctx.save();
+  ctx.font='bold 13px sans-serif'; ctx.textBaseline='top';
+  // 顶部信息
+  ctx.fillStyle='#bfe'; ctx.textAlign='left';
+  ctx.fillText('时间 '+G.time.toFixed(1)+'s', 12, 10);
+  if(G.winCond==='survive'){ ctx.fillStyle='#ffe14d'; ctx.fillText('生存剩余 '+Math.max(0,G.surviveLeft).toFixed(0)+'s', 12, 28); }
+  if(G.winCond==='protect'){ ctx.fillStyle='#5dff8f'; ctx.fillText('基地 '+Math.max(0,G.baseHp|0)+'%', 12, 28); }
+  // 击杀提示
+  ctx.textAlign='right'; for(let i=0;i<G.killFeed.length;i++){ ctx.globalAlpha=1-i*0.2; ctx.fillStyle='#ffd'; ctx.fillText(G.killFeed[i], VW-12, 10+i*18); }
+  ctx.globalAlpha=1;
+  // 底部：玩家列表与技能
+  const ps=G.tanks.filter(t=>t.isPlayer);
+  let bx=12, by=VH-46;
+  for(const t of ps){ const tdef=TANK_TYPES[t.type];
+    // 名称+血条
+    ctx.fillStyle=t.color; ctx.textAlign='left'; ctx.font='bold 12px sans-serif'; ctx.fillText(t.name+' · '+tdef.name+(t.alive?'':'（阵亡）'), bx, by);
+    ctx.fillStyle='rgba(0,0,0,.5)'; ctx.fillRect(bx, by+16, 150, 8);
+    ctx.fillStyle=t.alive?'#5dff8f':'#666'; ctx.fillRect(bx, by+16, 150*clamp(t.hp/t.maxhp,0,1), 8);
+    // 技能冷却
+    ctx.fillStyle=t.skillCd<=0?'#ffe14d':'#888'; ctx.fillText(t.skillCd<=0?'技能就绪':('技能 '+Math.ceil(t.skillCd)+'s'), bx+158, by+14);
+    bx+=320; if(bx>VW-320){ bx=12; by-=40; }
+  }
+  // 倒计时
+  if(G.countdown>0){ ctx.save(); ctx.textAlign='center'; ctx.fillStyle='#fff'; ctx.font='bold 60px sans-serif'; ctx.shadowBlur=20; ctx.shadowColor='#39e6ff'; ctx.fillText(Math.ceil(G.countdown), VW/2, VH/2-40); ctx.restore(); }
+  ctx.restore();
+}
+
+/* ----------------------- 界面/菜单管理 ----------------------- */
+const overlays={ main:'ovMain', mode:'ovMode', tank:'ovTank', level:'ovLevel', set:'ovSet', pause:'ovPause', result:'ovResult', help:'ovHelp' };
+function showScreen(name){ for(const k in overlays){ document.getElementById(overlays[k]).classList.toggle('show', k===name); } if(name) G.state=name;
+  // 动态背景仅在非战斗/非暂停时显示
+  const bgfx=document.getElementById('bgfx'); if(bgfx) bgfx.style.display = (name && (name==='play'||name==='pause'))?'none':'block';
+  // 切换对应 BGM（暂停时保持原曲不切换）
+  if(name && name!=='pause') playContextMusic();
+}
+// 根据当前场景播放合适的程序化 BGM（音量=0 时静音/关闭）
+function playContextMusic(){
+  if(settings.musicVol<=0){ Audio2.stopBGM(); return; }
+  Audio2.ensure();
+  if(G.state==='play') Audio2.playBGM((G._campaignMeta && G._campaignMeta.isBoss)?'boss':'battle');
+  else Audio2.playBGM('menu');
+}
+function hideAll(){ for(const k in overlays) document.getElementById(overlays[k]).classList.remove('show');
+  const bgfx=document.getElementById('bgfx'); if(bgfx) bgfx.style.display='none'; }
+
+function toast(msg){ const t=document.getElementById('toast'); const d=document.createElement('div'); d.className='toastmsg'; d.textContent=msg; t.appendChild(d); setTimeout(()=>{ d.style.opacity='0'; d.style.transition='opacity .4s'; }, 1600); setTimeout(()=>d.remove(),2100); }
+
+// 主菜单按钮
+document.querySelectorAll('#ovMain [data-act]').forEach(b=>b.addEventListener('click',()=>{ Audio2.ensure(); Audio2.sfx.ui(); const a=b.dataset.act;
+  if(a==='versus'){ cfg.mode='versus'; openMode('多人对战（同屏）'); }
+  else if(a==='ai'){ cfg.mode='ai'; openMode('人机对战'); }
+  else if(a==='campaign'){ openLevelSelect(); }
+  else if(a==='help'){ showScreen('help'); }
+  else if(a==='settings'){ openSettings(); }
+  else if(a==='reset'){ if(confirm('确定要重置所有存档（解锁/星级/设置）吗？')){ localStorage.removeItem('steelStormSave'); location.reload(); } }
+}));
+
+// 模式选择
+function openMode(title){ document.getElementById('modeTitle').textContent=title; buildModeUI(); showScreen('mode'); }
+function buildModeUI(){
+  // 类型
+  document.querySelectorAll('#segType [data-type]').forEach(b=>b.addEventListener('click',()=>{ Audio2.sfx.ui(); cfg.type=b.dataset.type; G.mode=cfg.type; document.querySelectorAll('#segType [data-type]').forEach(x=>x.classList.toggle('sel',x===b)); toast('已选择对战类型：'+(cfg.type==='ffa'?'混战（最后存活）':'团队战')); }));
+  // 人数 2-4（versus 2-8 含AI? 要求2-4名玩家） -> 这里人数=参战总数2-7
+  const cntWrap=document.getElementById('segCount'); cntWrap.innerHTML='';
+  const maxN = cfg.mode==='versus'?4:8;
+  for(let n=2;n<=maxN;n++){ const btn=document.createElement('button'); btn.className='btn small'+(n===cfg.count?' sel':''); btn.textContent=n+(cfg.mode==='versus'?'人':'敌/总'); btn.dataset.n=n; btn.onclick=()=>{ Audio2.sfx.ui(); cfg.count=n; document.querySelectorAll('#segCount .btn').forEach(x=>x.classList.toggle('sel',x===btn)); toast('已选择参战人数：'+n+(cfg.mode==='versus'?' 名玩家':' 名参战')); }; cntWrap.appendChild(btn); }
+  // 地图
+  const mapWrap=document.getElementById('segMap'); mapWrap.innerHTML='';
+  THEME_KEYS.forEach((k,i)=>{ const btn=document.createElement('button'); btn.className='btn small'+(k===cfg.map?' sel':''); btn.textContent=THEMES[k].name; btn.onclick=()=>{ Audio2.sfx.ui(); cfg.map=k; document.querySelectorAll('#segMap .btn').forEach(x=>x.classList.toggle('sel',x===btn)); toast('已选择地图主题：'+THEMES[k].name); }; mapWrap.appendChild(btn); });
+  // 难度
+  document.querySelectorAll('#segDiff [data-diff]').forEach(b=>b.addEventListener('click',()=>{ Audio2.sfx.ui(); cfg.diff=b.dataset.diff; document.querySelectorAll('#segDiff [data-diff]').forEach(x=>x.classList.toggle('sel',x===b)); toast('已选择AI难度：'+(cfg.diff==='easy'?'简单':cfg.diff==='normal'?'普通':'困难')); }));
+  // 开始
+  document.querySelector('#ovMode [data-act="startVersus"]').onclick=()=>{ Audio2.sfx.ui(); openTankSelect(); };
+  document.querySelector('#ovMode [data-act="back"]').onclick=()=>{ Audio2.sfx.ui(); showScreen('main'); };
+}
+
+// 坦克选择：为每名参战者分配
+let tankSel={}; // 索引 -> type
+function openTankSelect(){
+  tankSel={};
+  // 构建玩家列表
+  const total=cfg.count;
+  // 多人对战：全部玩家(本地)，可标记AI；人机：玩家1为人类，其余AI
+  const list=document.getElementById('tankList'); list.innerHTML='';
+  const slots=[];
+  for(let i=0;i<total;i++){ const isHuman = (cfg.mode==='versus') ? true : (i===0);
+    slots.push({ idx:i, isHuman, aiDiff:cfg.diff, team: cfg.type==='team'? (i%2): i, name: isHuman?('玩家'+(i+1)):('AI'+(i+ (cfg.mode==='versus'?0:0))) }); }
+  // 团队战队伍分配
+  G._slots=slots;
+  document.getElementById('tankHint').textContent = cfg.mode==='versus' ? '为每个参战位选择坦克（默认本地玩家；人机模式仅玩家1为人类）' : '选择你的坦克（玩家1），其余由AI操控';
+  // 生成卡片列表（每个slot一个选择面板）
+  slots.forEach(slot=>{
+    const box=document.createElement('div'); box.className='card'; box.dataset.slot=slot.idx;
+    const nm=document.createElement('div'); nm.className='nm'; nm.textContent=slot.name+(slot.isHuman?'（你）':'（AI）');
+    const rl=document.createElement('div'); rl.className='rl'; rl.textContent='队伍：'+TEAM_NAMES[slot.team%4];
+    const ds=document.createElement('div'); ds.className='ds';
+    const cvs=document.createElement('canvas'); cvs.width=140; cvs.height=78;
+    const tag=document.createElement('div');
+    box.appendChild(nm); box.appendChild(rl); box.appendChild(cvs); box.appendChild(ds); box.appendChild(tag);
+    box.onclick=()=>{ Audio2.sfx.ui(); cycleTank(slot, box, cvs, ds, tag); };
+    list.appendChild(box);
+    tankSel[slot.idx]=TANK_KEYS[slot.idx%TANK_KEYS.length];
+    drawTankPreview(cvs, tankSel[slot.idx], slot.team);
+    ds.textContent=TANK_TYPES[tankSel[slot.idx]].desc;
+    tag.innerHTML='<span class="tag">'+TANK_TYPES[tankSel[slot.idx]].role+'</span>';
+  });
+  document.querySelector('#ovTank [data-act="confirmTanks"]').onclick=()=>{ Audio2.sfx.ui(); startMatch(); };
+  document.querySelector('#ovTank [data-act="backTank"]').onclick=()=>{ Audio2.sfx.ui(); showScreen('mode'); };
+  toast('为 '+cfg.count+' 名参战者分配坦克 · 当前：'+(cfg.type==='ffa'?'混战':'团队战')+' / '+THEMES[cfg.map].name+' / '+(cfg.diff==='easy'?'简单':cfg.diff==='normal'?'普通':'困难'));
+  showScreen('tank');
+}
+function cycleTank(slot, box, cvs, ds, tag){
+  const cur=TANK_KEYS.indexOf(tankSel[slot.idx]); tankSel[slot.idx]=TANK_KEYS[(cur+1)%TANK_KEYS.length];
+  drawTankPreview(cvs, tankSel[slot.idx], slot.team); ds.textContent=TANK_TYPES[tankSel[slot.idx]].desc;
+  tag.innerHTML='<span class="tag">'+TANK_TYPES[tankSel[slot.idx]].role+'</span>';
+  toast(slot.name+' 已选择：'+TANK_TYPES[tankSel[slot.idx]].name+'（'+TANK_TYPES[tankSel[slot.idx]].role+'）');
+}
+function drawTankPreview(c, type, team){
+  const x=c.getContext('2d'); x.clearRect(0,0,c.width,c.height);
+  const t=TANK_TYPES[type]; const col=TEAM_COLORS[team%4];
+  x.save(); x.translate(c.width/2,c.height/2); x.shadowBlur=10; x.shadowColor=col; x.fillStyle=col;
+  x.beginPath(); x.roundRect?x.roundRect(-18,-12,36,24,6):x.rect(-18,-12,36,24); x.fill();
+  x.rotate(-0.3); x.fillStyle=t.accent; x.beginPath(); x.arc(0,0,9,0,TAU); x.fill();
+  x.fillStyle=col; x.fillRect(0,-4,t.barrel,8);
+  x.restore();
+}
+
+// 启动对战
+function startMatch(){
+  G.mode=cfg.type;
+  const players=G._slots.map(s=>({ type:tankSel[s.idx], team:s.team, isPlayer:s.isHuman, aiDiff:cfg.diff, name:s.name }));
+  G.players=players.map(p=>(Object.assign({},p,{_tank:null})));
+  buildMatch(players);
+  hideAll(); G.state='play'; G.paused=false;
+  playContextMusic();
+  toast('战斗开始！');
+}
+
+/* ----------------------- 闯关模式 ----------------------- */
+const CHAPTERS=[
+  { name:'第一章 · 钢铁觉醒', theme:'base',   levels:8,  bossType:'fortress' },
+  { name:'第二章 · 沙漠风暴', theme:'desert', levels:8,  bossType:'flame' },
+  { name:'第三章 · 冰原要塞', theme:'snow',   levels:8,  bossType:'frost' }
+];
+function totalLevels(){ return CHAPTERS.reduce((s,c)=>s+c.levels,0); }
+function levelMeta(idx){ // idx 0-based
+  let c=0; for(const ch of CHAPTERS){ if(idx<ch.levels){ const lv=idx; const isBoss=(lv===ch.levels-1); return { ch, lvInCh:lv, isBoss, theme:ch.theme, bossType:ch.bossType }; } idx-=ch.levels; } }
+function openLevelSelect(){
+  const panel=document.getElementById('levelPanel'); panel.innerHTML='';
+  let idx=0;
+  CHAPTERS.forEach((ch,ci)=>{
+    const wrap=document.createElement('div'); wrap.className='chapter';
+    const h=document.createElement('h3'); h.textContent=ch.name; wrap.appendChild(h);
+    const grid=document.createElement('div'); grid.className='lvgrid';
+    for(let lv=0; lv<ch.levels; lv++){ const li=idx; const el=document.createElement('div');
+      const unlocked = li<=save.unlocked;
+      el.className='lv'+(unlocked?'':' lock')+(lv===ch.levels-1?' boss':'');
+      const star=save.stars[li]||0;
+      el.innerHTML='<div>'+(li+1)+(lv===ch.levels-1?'★':'')+'</div><div class="st">'+(star?('★'.repeat(star)):'—')+'</div>';
+      if(unlocked) el.onclick=()=>{ Audio2.sfx.ui(); startCampaign(li); };
+      grid.appendChild(el); idx++;
+    }
+    wrap.appendChild(grid); panel.appendChild(wrap);
+  });
+  showScreen('level');
+}
+function startCampaign(levelIdx){
+  G.campaignLevel=levelIdx; const meta=levelMeta(levelIdx);
+  cfg.map=meta.theme; cfg.mode='campaign';
+  // 胜利条件：每章最后一关保护基地/限时，其余消灭
+  G.winCond = meta.isBoss ? (Math.random()<0.5?'protect':'survive') : 'elim';
+  if(G.winCond==='survive') G.surviveLeft=45;
+  // 玩家坦克
+  const ptype = save.selectedTank || 'blade';
+  // 敌人：随关卡增加数量；boss关含精英+boss
+  const enemyCount = 3 + Math.floor(levelIdx/2);
+  const players=[ { type:ptype, team:0, isPlayer:true, aiDiff:'normal', name:'你' } ];
+  const enemyTypes=TANK_KEYS;
+  for(let i=0;i<enemyCount;i++){ const t = enemyTypes[randi(0,enemyTypes.length-1)]; players.push({ type:t, team:5+i, isPlayer:false, aiDiff: levelIdx>8?'hard':levelIdx>4?'normal':'easy', name:'敌'+(i+1) }); }
+  if(meta.isBoss){ players.push({ type:meta.bossType, team:99, isPlayer:false, aiDiff:'hard', name:'BOSS' }); }
+  G.players=players.map(p=>(Object.assign({},p,{_tank:null})));
+  G._campaignMeta=meta;
+  buildMatch(players);
+  hideAll(); G.state='play'; G.paused=false;
+  playContextMusic();
+  toast(meta.isBoss?('BOSS战！胜利条件：'+(G.winCond==='protect'?'保护基地':'限时生存')):'消灭所有敌人');
+}
+
+/* ----------------------- 结算/星级 ----------------------- */
+function showResult(win, msg){
+  document.getElementById('resTitle').textContent = win?'胜利！':'失败';
+  document.getElementById('resTitle').style.color = win?'#5dff8f':'#ff4d5e';
+  const panel=document.getElementById('resPanel'); panel.innerHTML='';
+  const p=document.createElement('p'); p.style.cssText='font-size:14px;line-height:1.8';
+  const me=G.focusTank;
+  p.innerHTML='<b>'+msg+'</b><br>用时：'+G.time.toFixed(1)+'s<br>击杀：'+(me?me.kills:0)+'<br>剩余血量：'+(me?Math.max(0,Math.round(me.hp)):'0')+'/'+ (me?me.maxhp:0);
+  panel.appendChild(p);
+  // 闯关星级保存
+  if(cfg.mode==='campaign' && G.campaignLevel!=null){
+    let stars=0; if(win){ const hpRatio=me?me.hp/me.maxhp:0; stars=1; if(hpRatio>0.3||G.time<60) stars=2; if(hpRatio>0.6&&G.time<45) stars=3; if(stars<1)stars=1; }
+    if(win){ save.stars[G.campaignLevel]=Math.max(save.stars[G.campaignLevel]||0, stars); if(G.campaignLevel+1>save.unlocked) save.unlocked=Math.min(G.campaignLevel+1, totalLevels()-1); save.selectedTank=me?me.type:(save.selectedTank||'blade'); writeSave(); }
+    const st=document.createElement('p'); st.style.cssText='color:#ffe14d;font-size:16px'; st.textContent='获得星级：'+(win?('★'.repeat(stars)+'☆'.repeat(3-stars)):'无'); panel.appendChild(st);
+    document.getElementById('resNext').style.display = (win && G.campaignLevel+1<totalLevels())?'inline-block':'none';
+    document.getElementById('resNext').onclick=()=>{ Audio2.sfx.ui(); startCampaign(G.campaignLevel+1); };
+  } else {
+    document.getElementById('resNext').style.display='none';
+  }
+  showScreen('result');
+}
+
+/* ----------------------- 暂停 ----------------------- */
+function togglePause(){ if(G.state!=='play') return; G.paused=!G.paused; if(G.paused) showScreen('pause'); else { hideAll(); G.state='play'; } }
+document.querySelectorAll('#ovPause [data-act]').forEach(b=>b.onclick=()=>{ Audio2.sfx.ui(); const a=b.dataset.act;
+  if(a==='resume'){ G.paused=false; hideAll(); G.state='play'; }
+  else if(a==='restart'){ G.paused=false; if(cfg.mode==='campaign') startCampaign(G.campaignLevel); else startMatch(); }
+  else if(a==='quit'){ G.paused=false; showScreen('main'); refreshSaveInfo(); }
+});
+document.querySelectorAll('#ovResult [data-act]').forEach(b=>b.onclick=()=>{ Audio2.sfx.ui(); const a=b.dataset.act;
+  if(a==='restart'){ if(cfg.mode==='campaign') startCampaign(G.campaignLevel); else startMatch(); }
+  else if(a==='quit'){ showScreen('main'); refreshSaveInfo(); }
+});
+
+/* ----------------------- 设置 ----------------------- */
+function openSettings(){ document.getElementById('setVol').value=save.set.vol; document.getElementById('setMusic').value=save.set.music;
+  document.querySelectorAll('#segShake [data-v]').forEach(x=>x.classList.toggle('sel', +x.dataset.v===save.set.shake));
+  document.querySelectorAll('#segPart [data-v]').forEach(x=>x.classList.toggle('sel', +x.dataset.v===save.set.particles));
+  showScreen('set'); }
+document.querySelectorAll('#segShake [data-v]').forEach(b=>b.onclick=()=>{ document.querySelectorAll('#segShake [data-v]').forEach(x=>x.classList.toggle('sel',x===b)); });
+document.querySelectorAll('#segPart [data-v]').forEach(b=>b.onclick=()=>{ document.querySelectorAll('#segPart [data-v]').forEach(x=>x.classList.toggle('sel',x===b)); });
+document.querySelector('#ovSet [data-act="saveSet"]').onclick=()=>{ Audio2.sfx.ui(); save.set.vol=+document.getElementById('setVol').value; save.set.music=+document.getElementById('setMusic').value; save.set.shake=+document.querySelector('#segShake .sel').dataset.v; save.set.particles=+document.querySelector('#segPart .sel').dataset.v; settings.shake=!!save.set.shake; settings.particles=!!save.set.particles; settings.vol=save.set.vol/100; settings.musicVol=save.set.music/100; Audio2.setVol(settings.vol); Audio2.setMusic(settings.musicVol); writeSave(); showScreen('main'); refreshSaveInfo(); };
+document.querySelector('#ovSet [data-act="backSet"]').onclick=()=>{ Audio2.sfx.ui(); showScreen('main'); };
+// 帮助
+document.querySelectorAll('#ovHelp [data-act="backHelp"]').forEach(b=>b.onclick=()=>{ Audio2.sfx.ui(); showScreen('main'); });
+
+function refreshSaveInfo(){ const el=document.getElementById('saveInfo'); const tot=totalLevels(); const un=save.unlocked; let starSum=0; for(const k in save.stars){ if(Object.prototype.hasOwnProperty.call(save.stars,k)) starSum+=save.stars[k]; } el.innerHTML='已解锁关卡：'+(un+1)+' / '+tot+' ｜ 累计星数：'+starSum+' ★ ｜ 上次坦克：'+(TANK_TYPES[save.selectedTank]?TANK_TYPES[save.selectedTank].name:'-'); }
+
+/* ----------------------- 提示条 ----------------------- */
+document.getElementById('hintBar').textContent = isTouchDevice()? '触控：左摇杆移动 · 红色射击 · 黄色技能' : 'WASD移动 · 鼠标瞄准 · 左键/J射击 · Shift/K技能 · Esc暂停';
+
+// 初始化设置
+settings.shake=!!save.set.shake; settings.particles=!!save.set.particles; settings.vol=save.set.vol/100; settings.musicVol=save.set.music/100; Audio2.setVol(settings.vol); Audio2.setMusic(settings.musicVol);
+refreshSaveInfo();
+// 显示主菜单（ovMain 默认 display:none，必须加 .show 才会显示）
+showScreen('main');
+
+/* ----------------------- 启动主循环 ----------------------- */
+requestAnimationFrame(loop);
+
+
+</script>
+</body>
+</html>

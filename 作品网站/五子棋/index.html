@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>五子棋 · 人机对战</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="app">
+    <h1>五子棋</h1>
+    <p class="subtitle">人机对战 · 网页版</p>
+
+    <div class="controls">
+      <label>难度
+        <select id="difficulty">
+          <option value="1">简单</option>
+          <option value="2" selected>中等</option>
+          <option value="3">困难</option>
+        </select>
+      </label>
+      <label>先手
+        <select id="firstPlayer">
+          <option value="human" selected>玩家执黑</option>
+          <option value="ai">AI 执黑</option>
+        </select>
+      </label>
+      <button id="newGame">新对局</button>
+      <button id="undo">悔棋</button>
+    </div>
+
+    <div id="status" class="status">轮到你落子（黑棋）</div>
+
+    <canvas id="board"></canvas>
+
+    <p class="hint">点击棋盘交叉点落子，先连成五子者获胜</p>
+  </div>
+
+  <script src="js/ai.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
